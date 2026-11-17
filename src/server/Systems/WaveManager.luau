@@ -68,8 +68,7 @@ local function publishZoneWaveState()
 	table.sort(list)
 	GameState.set("ClearedZoneWaves", table.concat(list, ","))
 	local stageZone = getCurrentStageZone()
-	local waveActive = GameState.get("Phase") == "Round" and (toSpawn + aliveCount) > 0
-	GameState.set("CurrentZoneWaveCleared", zoneWaveCleared[stageZone] == true and not waveActive)
+	GameState.set("CurrentZoneWaveCleared", zoneWaveCleared[stageZone] == true)
 end
 
 local function publish()
@@ -153,12 +152,9 @@ local function spawnWaveZombie(typeName: string): boolean
 	return true
 end
 
-local skipHoldRequested = false
-
 -- Testing hook (DevCommands): the next round to start will be `n`.
 function WaveManager.setNextRound(n: number)
 	round = math.max(0, math.floor(n) - 1)
-	skipHoldRequested = true
 end
 
 function WaveManager.getRound(): number
@@ -203,6 +199,12 @@ local function runRound(): boolean
 	lastKillPosition = nil
 	lastActionClock = os.clock()
 	local enraged = false
+	local openAtStart: { string } = {}
+	for _, z in { "1", "2", "3", "4", "5", "6" } do
+		if MapService.isZoneUnlocked(z) then
+			table.insert(openAtStart, z)
+		end
+	end
 
 	GameState.set("Round", round)
 	GameState.set("Phase", "Round")
@@ -239,10 +241,8 @@ local function runRound(): boolean
 		end
 	end
 
-	for _, z in { "1", "2", "3", "4", "5", "6" } do
-		if MapService.isZoneUnlocked(z) then
-			zoneWaveCleared[z] = true
-		end
+	for _, z in openAtStart do
+		zoneWaveCleared[z] = true
 	end
 	GameState.set("ZombiesRemaining", 0)
 	publishZoneWaveState()
@@ -279,82 +279,6 @@ local function buildGameOverSummary(): Types.GameOverSummary
 	}
 end
 
-local function hasEnoughForStageGate(): boolean
-	local pc = math.max(1, #Players:GetPlayers())
-	local teamTotal = EconomyManager.getTeamTotal()
-	local stageZone = getCurrentStageZone()
-	if stageZone == "1" then
-		return teamTotal >= Economy.teamCost(750, pc)
-	elseif stageZone == "6" and GameState.get("ExfilAvailable") == true then
-		return teamTotal >= Economy.teamCost(5000, pc)
-	end
-	return true
-end
-
-local function waitObjectiveIntermission(): boolean
-	if skipHoldRequested then
-		skipHoldRequested = false
-		return waitInterruptible(1.5, true)
-	end
-	local stageZone = getCurrentStageZone()
-	if not zoneWaveCleared[stageZone] or not hasEnoughForStageGate() then
-		return waitInterruptible(Waves.IntermissionTime, true)
-	end
-
-	local wokeByZone = false
-	local wokeByExfilCredits = false
-	local zConn = MapService.ZoneUnlocked:Connect(function()
-		wokeByZone = true
-	end)
-	local gsFolder = ReplicatedStorage:WaitForChild("GameState")
-	local exConn = gsFolder:GetAttributeChangedSignal("ExfilAvailable"):Connect(function()
-		if GameState.get("ExfilAvailable") == true and not hasEnoughForStageGate() then
-			wokeByExfilCredits = true
-		end
-	end)
-
-	Net.fireAll("Notify", "Wave cleared! Complete the zone objective & open the next gate.", "Info")
-
-	local deadline = os.clock() + 75
-	local lowCreditsSince: number? = nil
-	while os.clock() < deadline or paused do
-		if forcedEndPhase or PlayerStateManager.allDown() or wokeByZone or wokeByExfilCredits or skipHoldRequested then
-			break
-		end
-		if not paused and not hasEnoughForStageGate() then
-			if not lowCreditsSince then
-				lowCreditsSince = os.clock()
-			elseif os.clock() - lowCreditsSince >= 3 then
-				wokeByExfilCredits = true
-				break
-			end
-		else
-			lowCreditsSince = nil
-		end
-		task.wait(0.25)
-	end
-
-	zConn:Disconnect()
-	exConn:Disconnect()
-
-	if forcedEndPhase or PlayerStateManager.allDown() then
-		return false
-	end
-	if skipHoldRequested then
-		skipHoldRequested = false
-		return true
-	end
-	if wokeByZone then
-		Net.fireAll("Notify", "Zone unlocked — next wave incoming!", "Round")
-		return waitInterruptible(3.5, true)
-	end
-	if wokeByExfilCredits then
-		Net.fireAll("Notify", "Need more team credits to advance — next wave incoming!", "Info")
-		return waitInterruptible(5, true)
-	end
-	return true
-end
-
 local function resetMatch()
 	ZombieAI.clear()
 	table.clear(waveZombies)
@@ -363,7 +287,6 @@ local function resetMatch()
 	toSpawn = 0
 	round = 0
 	paused = false
-	skipHoldRequested = false
 	forcedEndPhase = nil
 	GameState.reset()
 	MapService.resetZones()
@@ -428,7 +351,7 @@ function WaveManager.start()
 				EconomyManager.add(player, Economy.roundSurvivalBonus(round), "RoundSurvived", true)
 			end
 			GameState.set("Phase", "Intermission")
-			if not waitObjectiveIntermission() then
+			if not waitInterruptible(Waves.IntermissionTime, true) then
 				break
 			end
 		end

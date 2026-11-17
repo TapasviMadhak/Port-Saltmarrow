@@ -533,15 +533,6 @@ local function setupExfilPoint(inst: Instance)
 			)
 			return
 		end
-		if WaveManager.isWaveActive() then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Clear the current wave before calling Exfil! (%d hostiles left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
-			return
-		end
 		local needed = Economy.teamCost(cost, activePlayerCount(nil))
 		if not EconomyManager.trySpendPooled(player, needed, "Exfil") then
 			Net.fire(

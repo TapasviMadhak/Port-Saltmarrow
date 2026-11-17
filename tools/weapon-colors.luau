@@ -23,7 +23,7 @@ local ALWAYS_PAINT: { [string]: boolean } = { ["2492923497"] = true }
 local parts: { MeshPart } = {}
 local function collect(root: Instance)
 	for _, d in root:GetDescendants() do
-		if d:IsA("MeshPart") then
+		if d:IsA("MeshPart") and not d:GetAttribute("FixedFinish") then -- weapon-models.luau owns those
 			table.insert(parts, d)
 		end
 	end

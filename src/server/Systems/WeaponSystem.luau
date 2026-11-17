@@ -247,6 +247,9 @@ local function damageFor(player: Player, slot: Slot, zombie: Model, headshot: bo
 	if hasPerk(player, "RapidFire") then
 		damage *= Perks.RapidFire.DamageMultiplier or 1
 	end
+	if typeName == "ExfilBoss" and s.BossMultiplier then
+		damage *= s.BossMultiplier
+	end
 	if headshot then
 		damage *= s.HeadshotMultiplier
 	elseif config then

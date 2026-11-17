@@ -142,13 +142,7 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 	L.tag(vault, "StrongroomDoor", { ZoneId = ZONE })
 	local keypad = L.node(nodes, "Keypad_Strongroom", south(183.4, fy + 5, -59.1), Vector3.new(1.6, 2.2, 0.4), M.Metal, H.brass, "Keypad", { ZoneId = ZONE, Digits = 3 })
 	L.box(keypad, "Dial", keypad.CFrame * CFrame.new(0, 0.3, -0.25), Vector3.new(1, 1, 0.1), M.Neon, H.storm, { CanCollide = false })
-	L.node(nodes, "QuestPart_StormglassLens", CFrame.new(190, fy + 3.6, -70), Vector3.new(2.4, 2.4, 0.8), M.Glass, H.storm, "QuestPart", { PartId = "StormglassLens", ZoneId = ZONE })
 	L.box(customs, "LensPedestal", CFrame.new(190, fy + 1.2, -70), Vector3.new(3, 2.4, 3), M.Marble, C.marble)
-	local lensGlow = Instance.new("PointLight")
-	lensGlow.Color = H.storm
-	lensGlow.Range = 16
-	lensGlow.Brightness = 1.6
-	lensGlow.Parent = nodes.QuestPart_StormglassLens
 	L.node(nodes, "LootChest_Strongroom", CFrame.new(184, fy + 1, -71), Vector3.new(4, 2, 2.6), M.Metal, H.seaGreen, "LootChest", { ZoneId = ZONE })
 	L.fitMesh(customs, "Prop_Chest_01", CFrame.lookAt(V(194, fy, -71), V(184, fy, -71)), Vector3.new(3.4, 2.2, 2.4), "StrongroomCoffer")
 	local coin = L.fitMesh(customs, "Item_Coins_03", CFrame.new(190, fy + 2.4, -68.9), Vector3.new(0.6, 0.5, 0.6), "SeizedCoin")

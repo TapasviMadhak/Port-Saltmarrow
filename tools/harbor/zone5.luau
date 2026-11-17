@@ -135,8 +135,8 @@ do -- interior, floor Y=4.4: curved hull-in-frame on the stocks, draughting desk
 	bl.Range = 16
 	bl.Brightness = 1.2
 	bl.Parent = benchGlow
-	L.tag(bench, "WeaponBench", { ZoneId = ZONE, Builds = "StormglassLance" })
-	-- north wall: timber racks with the lance shaft among the spars
+	-- (scenery only: the Stormglass Lance is forged on Beacon Head, zone6 Storm Forge)
+	-- north wall: timber racks of spars
 	for _, x in { 244, 262, 280 } do
 		for lvl = 0, 2 do
 			L.box(shed, "RackArm", CFrame.new(x, fy + 3 + lvl * 3.4, -51.6), Vector3.new(0.6, 0.6, 3.6), M.WoodPlanks, H.tar)
@@ -148,7 +148,6 @@ do -- interior, floor Y=4.4: curved hull-in-frame on the stocks, draughting desk
 			L.box(shed, "Plank", CFrame.new(262, fy + 3.5 + lvl * 3.4, -52.6 + k * 0.9), Vector3.new(40 - k * 4, 0.4, 0.8), M.WoodPlanks, C.wood:Lerp(H.cream, 0.1 * (lvl + k)))
 		end
 	end
-	L.node(nodes, "QuestPart_LanceShaft", CFrame.new(250, fy + 10.9, -51.4) * CFrame.Angles(0, 0, 0), Vector3.new(12, 0.5, 0.5), M.Metal, H.brass, "QuestPart", { PartId = "LanceShaft", ZoneId = ZONE })
 	-- steam box, paint, sawdust, saw horses
 	L.box(shed, "SteamBox", CFrame.new(240, fy + 2, -22), Vector3.new(3, 2.4, 16), M.WoodPlanks, H.tar)
 	L.cyl(shed, "SteamBoiler", CFrame.new(240, fy + 2.4, -12.6), 3.4, 4.8, M.Metal, H.iron)

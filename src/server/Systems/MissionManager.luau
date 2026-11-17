@@ -1,7 +1,8 @@
 --!strict
 -- Port Saltmarrow's three interconnected harbour quests:
 --   1. Customs Strongroom: 3 cipher CodeClues -> Keypad -> StrongroomDoor
---   2. Stormglass Lance: 3 QuestParts (one behind the Strongroom) -> WeaponBench_BoatShed
+--   2. Stormglass Lance (Beacon Head, last stage): 3 QuestParts on the headland -> Storm Forge, held for
+--      FORGE_TIME against its own horde; the lamp switch stays locked until the lance exists
 --   3. Saltmarrow Light: 3 LampFuses -> 3 FuseSockets -> LampSwitch (+Power) -> BeaconLamp -> Exfil
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -14,12 +15,14 @@ local Tags = require(Shared.Tags)
 local Perks = require(Shared.Config.Perks)
 local Economy = require(Shared.Config.Economy)
 local Exfil = require(Shared.Config.Exfil)
+local UiTheme = require(Shared.UiTheme)
 local GameState = require(script.Parent.GameState)
 local MapService = require(script.Parent.MapService)
 local EconomyManager = require(script.Parent.EconomyManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
 local WaveManager = require(script.Parent.WaveManager)
 local WeaponSystem = require(script.Parent.WeaponSystem)
+local ZombieAI = require(script.Parent.ZombieAI)
 
 local MissionManager = {}
 
@@ -87,6 +90,18 @@ local foundDigits: { [number]: boolean } = {}
 local strongroomOpen = false
 local collectedParts: { [string]: boolean } = {}
 local lanceBuilt = false
+local FORGE_TIME = 45 -- seconds of charge with someone standing at the forge
+local FORGE_RADIUS = 22
+local forgeProgress = 0
+local forgeCharging = false
+local forgeToken = 0
+local forgeVisuals: { core: BasePart?, glow: PointLight? } = {}
+local LANCE_PART_PLACES: { [string]: { pos: Vector3, place: string } } = {
+	CoilBattery = { pos = Vector3.new(-293, 39.3, -68), place = "Fog Signal House" },
+	StormglassLens = { pos = Vector3.new(-216, 35.8, -128), place = "the sheep fold" },
+	LanceShaft = { pos = Vector3.new(-279, 35.4, -107), place = "the upturned dinghy" },
+}
+local FORGE_POS = Vector3.new(-282, 37, -40)
 local fuseFound: { [number]: boolean } = {}
 local fusesPickedUp = 0
 local fusesInserted = 0
@@ -304,12 +319,12 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 
 	if not MapService.isZoneUnlocked("2") then
 		local c = Economy.teamCost(nextDoorCost("2", 750), pc)
-		local z1Cleared = WaveManager.isZoneWaveCleared("1") and not waveActive
+		local z1Cleared = WaveManager.isZoneWaveCleared("1")
 		local checklist = table.concat({
 			"STAGE 1/6 · FERRY PIER",
 			(if z1Cleared then "1" else "0")
 				.. ":Clear Wave 1 on Ferry Pier"
-				.. (if waveActive then string.format(" (%d left)", rem) else ""),
+				.. (if waveActive and not z1Cleared then string.format(" (%d left)", rem) else ""),
 			(if z1Cleared then "0" else "-1") .. string.format(":Unlock Main Lobby Gate ($%d Team)", c),
 		}, "|")
 		return "OBJECTIVE 1/6: Clear the Ferry Pier & unlock the Main Lobby Gate ($" .. tostring(c) .. " Team)",
@@ -319,7 +334,7 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 			Vector3.new(150, 6.5, 80),
 			"Main Lobby Gate (North end of Ferry Pier)"
 	elseif not MapService.isZoneUnlocked("5") then
-		local z2Cleared = WaveManager.isZoneWaveCleared("2") and not waveActive
+		local z2Cleared = WaveManager.isZoneWaveCleared("2")
 		local hasBoatKey = MapService.hasKey("Key_Boatyard")
 		local checklist = table.concat({
 			"STAGE 2/6 · MAIN LOBBY",
@@ -348,7 +363,7 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 			hintPos,
 			hintLabel
 	elseif not MapService.isZoneUnlocked("3") then
-		local z5Cleared = WaveManager.isZoneWaveCleared("5") and not waveActive
+		local z5Cleared = WaveManager.isZoneWaveCleared("5")
 		local hasCanKey = MapService.hasKey("Key_Cannery")
 		local checklist = table.concat({
 			"STAGE 3/6 · BOAT BUILDERS",
@@ -377,7 +392,7 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 			hintPos,
 			hintLabel
 	elseif not MapService.isZoneUnlocked("4") then
-		local z3Cleared = WaveManager.isZoneWaveCleared("3") and not waveActive
+		local z3Cleared = WaveManager.isZoneWaveCleared("3")
 		local powerOn = MapService.isPowerOn()
 		local hasUpperKey = MapService.hasKey("Key_UpperLobby")
 		local checklist = table.concat({
@@ -424,7 +439,7 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 			hintPos,
 			hintLabel
 	elseif not MapService.isZoneUnlocked("6") then
-		local z4Cleared = WaveManager.isZoneWaveCleared("4") and not waveActive
+		local z4Cleared = WaveManager.isZoneWaveCleared("4")
 		local hasLightKey = MapService.hasKey("Key_Lighthouse")
 		local checklist = table.concat({
 			"STAGE 5/6 · UPPER LOBBY",
@@ -464,7 +479,7 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 			hintPos,
 			hintLabel
 	else
-		local z6Cleared = WaveManager.isZoneWaveCleared("6") and not waveActive
+		local z6Cleared = WaveManager.isZoneWaveCleared("6")
 		local checklist = table.concat({
 			"STAGE 6/6 · BEACON HEAD",
 			(if z6Cleared then "1" else "0")
@@ -474,10 +489,29 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 				.. string.format(":Collect 3 Lighthouse Fuses (%d/3)", fusesPickedUp),
 			(if fusesInserted >= 3 then "1" elseif fusesPickedUp >= 3 then "0" else "-1")
 				.. string.format(":Insert Fuses in Engine House (%d/3)", fusesInserted),
-			(if fusesInserted >= 3 and z6Cleared then "0" else "-1") .. ":Flip Lighthouse Switch (Engine House)",
+			(if countCollectedParts() >= 3 then "1" elseif z6Cleared then "0" else "-1")
+				.. string.format(":Find the 3 lance parts on the headland (%d/3)", countCollectedParts()),
+			(if lanceBuilt then "1" elseif countCollectedParts() >= 3 then "0" else "-1")
+				.. (if forgeCharging
+					then string.format(":Hold the Storm Forge while it charges (%d%%)", math.floor(forgeProgress / FORGE_TIME * 100))
+					else ":Charge the Storm Forge by the signal mast"),
+			(if fusesInserted >= 3 and z6Cleared and lanceBuilt then "0" else "-1") .. ":Flip Lighthouse Switch (Engine House)",
 		}, "|")
 		local hintPos, hintLabel
-		if not fuseFound[3] then
+		local missingPart: string? = nil
+		for _, id in REQUIRED_LANCE_PARTS do
+			if not collectedParts[id] then
+				missingPart = id
+				break
+			end
+		end
+		if z6Cleared and missingPart then
+			hintPos = LANCE_PART_PLACES[missingPart].pos
+			hintLabel = `Lance part — {LANCE_PART_PLACES[missingPart].place}`
+		elseif z6Cleared and not lanceBuilt then
+			hintPos = FORGE_POS
+			hintLabel = "Storm Forge — foot of the signal mast"
+		elseif not fuseFound[3] then
 			hintPos = Vector3.new(-246.4, 38.4, -89)
 			hintLabel = "Lighthouse Fuse #3 — Keeper's Cottage Desk"
 		elseif not fuseFound[1] then
@@ -512,29 +546,27 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 end
 
 local function refreshMissionPrompts()
-	local waveActive = WaveManager.isWaveActive()
-	local rem = WaveManager.getRemainingCount()
 	for _, entry in objectiveKeyNodes do
 		if entry.inst.Parent and not MapService.hasKey(entry.keyId) then
-			local busy = waveActive or not WaveManager.isZoneWaveCleared(entry.zoneId)
+			local busy = not WaveManager.isZoneWaveCleared(entry.zoneId)
 			entry.saved.prompt.ActionText = if busy
-				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Zone Wave First")
+				then "Clear a wave here first"
 				else "Pick Up Key / Tool"
 		end
 	end
 	for _, entry in fuseNodes do
 		if entry.inst.Parent and not fuseFound[entry.index] and not beaconLit then
-			local busy = waveActive or not WaveManager.isZoneWaveCleared(entry.zoneId)
+			local busy = not WaveManager.isZoneWaveCleared(entry.zoneId)
 			entry.saved.prompt.ActionText = if busy
-				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Zone Wave First")
+				then "Clear a wave here first"
 				else "Pick Up Fuse"
 		end
 	end
 	for _, sw in lampSwitches do
 		if sw.inst.Parent and not beaconLit then
-			local busy = waveActive or not WaveManager.isZoneWaveCleared(sw.zoneId)
+			local busy = not WaveManager.isZoneWaveCleared(sw.zoneId)
 			sw.prompt.ActionText = if busy
-				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Lighthouse Wave First")
+				then "Clear a wave here first"
 				else "Ignite Saltmarrow Light"
 		end
 	end
@@ -681,6 +713,39 @@ local function bindTag(tag: string, setupFn: (Instance) -> (), teardownFn: ((Ins
 	end
 end
 
+local digitMarkers: { BillboardGui } = {}
+
+-- a read digit stays floating over its ledger for the rest of the match, so nobody has to memorise it
+local function showDigitMarker(host: BasePart, idx: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "CipherDigit"
+	bb.Size = UDim2.fromOffset(120, 74)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.8, 0)
+	bb.MaxDistance = 90
+	bb.LightInfluence = 0
+	bb.Parent = host
+	local caption = Instance.new("TextLabel")
+	caption.Size = UDim2.new(1, 0, 0, 20)
+	caption.BackgroundTransparency = 1
+	caption.FontFace = UiTheme.Font.Strong
+	caption.TextSize = 16
+	caption.TextColor3 = UiTheme.Color.Sailcloth
+	caption.TextStrokeTransparency = 0.4
+	caption.Text = `Strongroom digit {idx} of 3`
+	caption.Parent = bb
+	local digit = Instance.new("TextLabel")
+	digit.Position = UDim2.fromOffset(0, 18)
+	digit.Size = UDim2.new(1, 0, 1, -18)
+	digit.BackgroundTransparency = 1
+	digit.FontFace = UiTheme.Font.Display
+	digit.TextSize = 46
+	digit.TextColor3 = UiTheme.Color.Signal
+	digit.TextStrokeTransparency = 0.3
+	digit.Text = tostring(codeDigits[idx])
+	digit.Parent = bb
+	table.insert(digitMarkers, bb)
+end
+
 local function setupCodeClue(inst: Instance)
 	local host = getPromptHost(inst)
 	if not host then
@@ -696,10 +761,14 @@ local function setupCodeClue(inst: Instance)
 		if not PlayerStateManager.isTargetable(player) then
 			return
 		end
+		if foundDigits[idx] then
+			return
+		end
 		foundDigits[idx] = true
-		hideSavedNode(saved)
+		prompt.Enabled = false
+		showDigitMarker(host, idx)
 		updateMissionText()
-		Net.fireAll("Notify", `Strongroom Code Digit #{idx}: {codeDigits[idx]}`, "Info")
+		Net.fireAll("Notify", `Strongroom digit {idx} is {codeDigits[idx]}. It stays marked over the ledger.`, "Info")
 	end)
 end
 
@@ -758,9 +827,13 @@ local function setupQuestPart(inst: Instance)
 		if collectedParts[partId] then
 			return
 		end
+		if not WaveManager.isZoneWaveCleared(MapService.getZone(inst)) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
+			return
+		end
 		collectedParts[partId] = true
 		hideSavedNode(saved)
-		updateMissionText()
+		refreshObjectives()
 		Net.fireAll(
 			"Notify",
 			`{player.DisplayName} recovered {partId} ({countCollectedParts()}/3)`,
@@ -769,12 +842,106 @@ local function setupQuestPart(inst: Instance)
 	end)
 end
 
+local function setForgeGlow(t: number)
+	if forgeVisuals.core then
+		forgeVisuals.core.Transparency = 0.75 - 0.7 * t
+	end
+	if forgeVisuals.glow then
+		forgeVisuals.glow.Brightness = 0.4 + 1.1 * t
+		forgeVisuals.glow.Range = 14 + 6 * t
+	end
+end
+
+local function zone6Spawns(): { BasePart }
+	local out = {}
+	for _, pt in CollectionService:GetTagged(Tags.SpawnPoint) do
+		if pt:IsA("BasePart") and MapService.getZone(pt) == "6" then
+			table.insert(out, pt)
+		end
+	end
+	return out
+end
+
+-- The forge charges only while someone stands at it; the storm sends its own horde the whole time.
+local function runForge(host: BasePart, starter: Player)
+	forgeCharging = true
+	forgeToken += 1
+	local token = forgeToken
+	local spawned: { [Model]: boolean } = {}
+	local lastSpawn, lastWarn, lastRefresh, brutes = 0, 0, 0, 0
+	Net.fireAll("Notify", `{starter.DisplayName} lit the Storm Forge. Hold the signal mast for {FORGE_TIME}s.`, "Round")
+	while forgeToken == token and forgeProgress < FORGE_TIME do
+		task.wait(0.5)
+		if forgeToken ~= token then
+			return
+		end
+		local near = 0
+		for _, p in PlayerStateManager.getTargetablePlayers() do
+			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") and (root.Position - host.Position).Magnitude <= FORGE_RADIUS then
+				near += 1
+			end
+		end
+		if near > 0 then
+			forgeProgress = math.min(FORGE_TIME, forgeProgress + 0.5)
+		elseif os.clock() - lastWarn > 6 then
+			lastWarn = os.clock()
+			Net.fireAll("Notify", "The Storm Forge has stopped charging. Someone get back to it.", "Error")
+		end
+		setForgeGlow(forgeProgress / FORGE_TIME)
+		-- horde: keeps 5 + 2 per player alive at the forge, mostly walkers, hounds mixed in, two brutes
+		local alive = 0
+		for m in spawned do
+			if m.Parent then
+				alive += 1
+			else
+				spawned[m] = nil
+			end
+		end
+		local cap = 5 + 2 * #PlayerStateManager.getTargetablePlayers()
+		if alive < cap and os.clock() - lastSpawn > 1.6 then
+			local points = zone6Spawns()
+			if #points > 0 then
+				lastSpawn = os.clock()
+				local kind = "Walker"
+				if brutes < 2 and forgeProgress >= FORGE_TIME * (0.35 + brutes * 0.35) then
+					kind = "Brute"
+					brutes += 1
+				elseif math.random() < 0.25 then
+					kind = "Hellhound"
+				end
+				local z = ZombieAI.spawn(kind, math.max(1, WaveManager.getRound()), points[math.random(1, #points)], { skipBarricade = true })
+				if z then
+					spawned[z] = true
+				end
+			end
+		end
+		if os.clock() - lastRefresh > 1 then
+			lastRefresh = os.clock()
+			refreshObjectives()
+		end
+	end
+	forgeCharging = false
+	if forgeToken ~= token then
+		return
+	end
+	lanceBuilt = true
+	setForgeGlow(1)
+	EconomyManager.awardAll(1000, "Mission", true)
+	refreshObjectives()
+	Net.fireAll("Notify", "The Stormglass Lance is forged. Each of you can take one from the forge. It hits the Titan hardest.", "Round")
+end
+
 local function setupWeaponBench(inst: Instance)
 	local host = getPromptHost(inst)
 	if not host then
 		return
 	end
-	local prompt = createPrompt(host, "WeaponBenchPrompt", "Boatyard Forge", "Assemble Stormglass Lance", 0.6, 9)
+	local core = inst:FindFirstChild("Core", true)
+	forgeVisuals.core = if core and core:IsA("BasePart") then core else nil
+	local glow = inst:FindFirstChild("ForgeGlow", true)
+	forgeVisuals.glow = if glow and glow:IsA("PointLight") then glow else nil
+	local prompt = createPrompt(host, "WeaponBenchPrompt", "Storm Forge", "Charge the forge", 0.8, 10)
 	prompts[inst] = prompt
 	table.insert(weaponBenches, { inst = inst, prompt = prompt })
 
@@ -782,26 +949,30 @@ local function setupWeaponBench(inst: Instance)
 		if not PlayerStateManager.isTargetable(player) then
 			return
 		end
+		if lanceBuilt then
+			WeaponSystem.giveWeapon(player, "PlasmaRay", false)
+			Net.fire(player, "Notify", "You took a Stormglass Lance.", "Info")
+			return
+		end
+		if forgeCharging then
+			return
+		end
+		if not WaveManager.isZoneWaveCleared(MapService.getZone(inst)) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
+			return
+		end
 		if countCollectedParts() < #REQUIRED_LANCE_PARTS then
 			local missing = {}
 			for _, id in REQUIRED_LANCE_PARTS do
 				if not collectedParts[id] then
-					table.insert(missing, id)
+					table.insert(missing, LANCE_PART_PLACES[id].place)
 				end
 			end
-			Net.fire(player, "Notify", "Missing Lance parts: " .. table.concat(missing, ", "), "Error")
+			Net.fire(player, "Notify", "The forge needs all 3 lance parts. Still missing: " .. table.concat(missing, ", "), "Error")
 			return
 		end
-		local firstCraft = not lanceBuilt
-		lanceBuilt = true
-		WeaponSystem.giveWeapon(player, "PlasmaRay", false)
-		if firstCraft then
-			EconomyManager.awardAll(1000, "Mission", true)
-			updateMissionText()
-			Net.fireAll("Notify", `{player.DisplayName} forged the Stormglass Lance!`, "Info")
-		else
-			Net.fire(player, "Notify", "Claimed Stormglass Lance from the Boatyard Forge!", "Info")
-		end
+		prompt.ActionText = "Take the Stormglass Lance"
+		task.spawn(runForge, host, player)
 	end)
 end
 
@@ -833,13 +1004,8 @@ local function setupObjectiveKey(inst: Instance)
 		if not MapService.isInstanceActive(inst) then
 			return
 		end
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
+		if not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
 			return
 		end
 		if MapService.hasKey(keyId) then
@@ -885,13 +1051,8 @@ local function setupLampFuse(inst: Instance)
 		if not MapService.isInstanceActive(inst) or fuseFound[idx] then
 			return
 		end
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
+		if not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
 			return
 		end
 		fuseFound[idx] = true
@@ -947,13 +1108,8 @@ local function setupLampSwitch(inst: Instance)
 		if not PlayerStateManager.isTargetable(player) or beaconLit then
 			return
 		end
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
+		if not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
 			return
 		end
 		if not MapService.isPowerOn() then
@@ -962,6 +1118,10 @@ local function setupLampSwitch(inst: Instance)
 		end
 		if fusesInserted < 3 then
 			Net.fire(player, "Notify", `Insert all 3 Beacon Fuses first ({fusesInserted}/3)!`, "Error")
+			return
+		end
+		if not lanceBuilt then
+			Net.fire(player, "Notify", "Forge the Stormglass Lance first. You'll need it against what the light draws in.", "Error")
 			return
 		end
 		lightBeacon(true)
@@ -1002,7 +1162,7 @@ function MissionManager.isBeaconLit(): boolean
 	return beaconLit
 end
 
--- Testing hook (DevCommands "quest <keys|strongroom|lance|light|all>").
+-- Testing hook (DevCommands "quest <keys|strongroom|forge|lance|light|all>").
 function MissionManager.completeStep(step: string, player: Player?): string
 	local lower = string.lower(step)
 	local didAny = false
@@ -1014,6 +1174,21 @@ function MissionManager.completeStep(step: string, player: Player?): string
 		openStrongroom()
 		didAny = true
 	end
+	if lower == "forge" and player and not lanceBuilt and not forgeCharging then
+		for _, id in REQUIRED_LANCE_PARTS do
+			collectedParts[id] = true
+		end
+		for _, entry in questPartNodes do
+			hideSavedNode(entry.saved)
+		end
+		local bench = weaponBenches[1]
+		local host = bench and getPromptHost(bench.inst)
+		if host then
+			bench.prompt.ActionText = "Take the Stormglass Lance"
+			task.spawn(runForge, host, player)
+		end
+		didAny = true
+	end
 	if lower == "lance" or lower == "all" then
 		for _, id in REQUIRED_LANCE_PARTS do
 			collectedParts[id] = true
@@ -1022,6 +1197,13 @@ function MissionManager.completeStep(step: string, player: Player?): string
 			hideSavedNode(entry.saved)
 		end
 		lanceBuilt = true
+		forgeToken += 1
+		forgeCharging = false
+		forgeProgress = FORGE_TIME
+		setForgeGlow(1)
+		for _, entry in weaponBenches do
+			entry.prompt.ActionText = "Take the Stormglass Lance"
+		end
 		if player then
 			WeaponSystem.giveWeapon(player, "PlasmaRay", false)
 		end
@@ -1034,7 +1216,7 @@ function MissionManager.completeStep(step: string, player: Player?): string
 		didAny = true
 	end
 	if not didAny then
-		return "usage: quest <keys|strongroom|lance|light|all>"
+		return "usage: quest <keys|strongroom|forge|lance|light|all>"
 	end
 	refreshObjectives()
 	return `completed quest: {lower}`
@@ -1044,9 +1226,17 @@ local function resetMissions()
 	MapService.reset()
 	generateCode()
 	table.clear(foundDigits)
+	for _, bb in digitMarkers do
+		bb:Destroy()
+	end
+	table.clear(digitMarkers)
 	strongroomOpen = false
 	table.clear(collectedParts)
 	lanceBuilt = false
+	forgeToken += 1
+	forgeCharging = false
+	forgeProgress = 0
+	setForgeGlow(0)
 	table.clear(fuseFound)
 	fusesPickedUp = 0
 	fusesInserted = 0
@@ -1068,6 +1258,7 @@ local function resetMissions()
 	end
 	for _, entry in weaponBenches do
 		entry.prompt.Enabled = true
+		entry.prompt.ActionText = "Charge the forge"
 	end
 	for _, entry in objectiveKeyNodes do
 		restoreSavedNode(entry.saved)

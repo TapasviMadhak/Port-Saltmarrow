@@ -25,6 +25,7 @@ export type WeaponStats = {
 	Pellets: number,
 	WallCost: number?,
 	BoxWeight: number,
+	BossMultiplier: number?, -- extra damage against the Dockyard Titan
 	Upgrade: UpgradeStats,
 }
 
@@ -109,7 +110,7 @@ local Weapons: { [string]: WeaponStats } = {
 	},
 	LMG = {
 		DisplayName = "Hammer LMG",
-		Model = nil,
+		Model = "LMG",
 		Damage = 60,
 		HeadshotMultiplier = 2,
 		FireRate = 10,
@@ -155,7 +156,8 @@ local Weapons: { [string]: WeaponStats } = {
 		Spread = 0.5,
 		Pellets = 1,
 		WallCost = nil,
-		BoxWeight = 3,
+		BoxWeight = 0, -- only from the Storm Forge on Beacon Head
+		BossMultiplier = 3,
 		Upgrade = upgradeStats("Tempest Sovereign", Color3.fromRGB(255, 70, 200)),
 	},
 }

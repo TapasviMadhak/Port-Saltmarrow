@@ -164,9 +164,6 @@ do -- interior, floor Y=4.4
 	L.tag(sw, "PowerSwitch", { ZoneId = ZONE })
 	local swLabel = L.box(sw, "Label", CFrame.lookAt(V(-156, fy + 8.6, 120.3), V(-156, fy + 8.6, 100)), Vector3.new(6, 1.4, 0.2), M.Metal, H.cream)
 	L.label(swLabel, Enum.NormalId.Front, "MAIN DYNAMO", H.tar, Enum.Font.Antique)
-	-- quest pieces
-	L.node(nodes, "QuestPart_CoilBattery", CFrame.new(-149, fy + 2.2, 107), Vector3.new(2.4, 3, 2.4), M.Metal, H.brass, "QuestPart", { PartId = "CoilBattery", ZoneId = ZONE })
-	L.box(works, "BatteryShelf", CFrame.new(-149, fy + 0.4, 107), Vector3.new(3.4, 0.8, 3.4), M.WoodPlanks, C.woodDark)
 	L.stickyNote(nodes, CFrame.lookAt(V(-160, fy + 6, 59.9), V(-160, fy + 6, 80)) * CFrame.Angles(math.rad(90), 0, 0), "CodeClue", 2, ZONE).Name = "CodeClue_ShiftBoard"
 	L.box(works, "ShiftBoard", CFrame.lookAt(V(-160, fy + 6, 59.75), V(-160, fy + 6, 80)), Vector3.new(7, 4.6, 0.2), M.WoodPlanks, C.woodDark)
 	L.node(nodes, "LampFuse_1", CFrame.new(-172, fy + 3.4, 99), Vector3.new(0.8, 1.6, 0.8), M.Neon, H.storm, "LampFuse", { Index = 1, ZoneId = ZONE })

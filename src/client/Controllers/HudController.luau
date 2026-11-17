@@ -484,7 +484,7 @@ local function buildTopLeftPanel()
 	rowsLayout.Padding = UDim.new(0, 3)
 	rowsLayout.Parent = checklistRowsContainer
 
-	for i = 1, 5 do
+	for i = 1, 7 do
 		local rowFrame = Instance.new("Frame")
 		rowFrame.Name = "CheckRow_" .. i
 		rowFrame.Size = UDim2.new(1, 0, 0, 16)
@@ -1640,7 +1640,7 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 			pill
 		)
 		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Text = if entry then `{i}  {entry.Id}` else `{i}  Empty`
+		lbl.Text = if entry then `{i}  {entry.Name}` else `{i}  Empty`
 		table.insert(slotLabels, pill)
 	end
 end

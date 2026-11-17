@@ -29,7 +29,7 @@ local EscapeManager = require(script.Parent.EscapeManager)
 local DevCommands = {}
 
 local HELP =
-	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|lance|light|all> | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
+	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|forge|lance|light|all> | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
 
 local TELEPORTS: { [string]: Vector3 } = {
 	["1"] = Vector3.new(150, 8, 100),
@@ -53,6 +53,7 @@ local TELEPORTS: { [string]: Vector3 } = {
 	zone6 = Vector3.new(-240, 38, -30),
 	lighthouse = Vector3.new(-240, 38, -30),
 	engine = Vector3.new(-270, 38.5, 22),
+	forge = Vector3.new(-276, 40, -36),
 }
 
 local function reply(player: Player, text: string)
@@ -180,7 +181,7 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		local key = string.lower(args[1] or "")
 		local target = TELEPORTS[key]
 		if not target then
-			return "tp targets: 1..6, ferry, quay, exfil, cannery, row, strongroom, boatyard, lighthouse, engine"
+			return "tp targets: 1..6, ferry, quay, exfil, cannery, row, strongroom, boatyard, lighthouse, engine, forge"
 		end
 		local character = player.Character
 		if not character then

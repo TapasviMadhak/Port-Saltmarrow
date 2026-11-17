@@ -2,7 +2,7 @@
 -- Round scaling formulas.
 local Waves = {
 	FirstIntermission = 8,
-	IntermissionTime = 12,
+	IntermissionTime = 6, -- short breather; waves keep rolling until the team opens the next zone
 	BaseCount = 6,
 	CountPerRound = 2,
 	ExtraPlayerMultiplier = 0.55, -- each extra player adds 55% of the solo count

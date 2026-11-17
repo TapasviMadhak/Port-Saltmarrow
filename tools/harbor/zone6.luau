@@ -365,6 +365,40 @@ do
 	L.ball(mast, "MastLamp", V(mx, HEAD + 34.6, mz), 1, M.Neon, Color3.fromRGB(255, 90, 70), { CanCollide = false })
 end
 
+-- ===== The Storm Forge: the Stormglass Lance is built here, charged by the storm through the signal mast =====
+local forge = L.model(nodes, "WeaponBench_StormForge")
+do
+	local fx, fz = -282, -40
+	L.box(forge, "Plinth", CFrame.new(fx, HEAD + 0.5, fz), Vector3.new(9, 1, 7), M.Cobblestone, H.stoneDark)
+	L.box(forge, "AnvilFoot", CFrame.new(fx, HEAD + 1.6, fz), Vector3.new(2.4, 1.2, 2.4), M.Metal, H.iron)
+	forge.PrimaryPart = L.box(forge, "Anvil", CFrame.new(fx, HEAD + 2.7, fz), Vector3.new(4.4, 1, 1.8), M.Metal, H.iron)
+	L.box(forge, "Horn", CFrame.new(fx + 2.9, HEAD + 2.8, fz), Vector3.new(1.4, 0.6, 0.9), M.Metal, H.iron)
+	L.box(forge, "Cradle", CFrame.new(fx, HEAD + 3.35, fz), Vector3.new(3.6, 0.3, 0.7), M.Metal, H.brass)
+	-- charging column: the core brightens as the forge charges (MissionManager drives it)
+	L.cyl(forge, "ColumnBase", CFrame.new(fx - 3.4, HEAD + 1.6, fz), 2.4, 1.2, M.Metal, H.brass)
+	L.cyl(forge, "ColumnGlass", CFrame.new(fx - 3.4, HEAD + 4.4, fz), 2, 4.4, M.Glass, H.storm, { Transparency = 0.55 })
+	local core = L.cyl(forge, "Core", CFrame.new(fx - 3.4, HEAD + 4.4, fz), 0.9, 4, M.Neon, H.storm, { CanCollide = false, Transparency = 0.75 })
+	local cl = Instance.new("PointLight")
+	cl.Name = "ForgeGlow"
+	cl.Color = H.storm
+	cl.Range = 14
+	cl.Brightness = 0.4
+	cl.Parent = core
+	L.cyl(forge, "ColumnCap", CFrame.new(fx - 3.4, HEAD + 6.8, fz), 2.4, 0.5, M.Metal, H.brass)
+	for i, z in { -2.4, 2.4 } do
+		L.box(forge, "Electrode" .. i, CFrame.new(fx - 1, HEAD + 3.6, fz + z) * CFrame.Angles(math.rad(z > 0 and -20 or 20), 0, 0), Vector3.new(0.3, 2.6, 0.3), M.Metal, H.brass)
+	end
+	-- copper lead from the column up the signal mast to catch the storm
+	L.rope(forge, V(fx - 3.4, HEAD + 7, fz), V(-292, HEAD + 25, -36), 1.5, 0.14)
+	L.board(forge, CFrame.lookAt(V(fx + 1, HEAD + 3.2, fz - 3.9), V(fx + 16, HEAD + 3.2, fz + 6)), "STORM FORGE", 6)
+	L.tag(forge, "WeaponBench", { ZoneId = ZONE, Builds = "StormglassLance" })
+end
+-- the three lance parts, scattered across the headland
+L.node(nodes, "QuestPart_CoilBattery", CFrame.new(-293, HEAD + 5.3, -68), Vector3.new(1.4, 1.8, 1.4), M.Metal, H.brass, "QuestPart", { PartId = "CoilBattery", ZoneId = ZONE })
+L.box(props, "LensStone", CFrame.new(-216, HEAD + 0.5, -128), Vector3.new(2.2, 1, 2.2), M.Cobblestone, H.stone)
+L.node(nodes, "QuestPart_StormglassLens", CFrame.new(-216, HEAD + 1.75, -128) * CFrame.Angles(math.rad(-15), 0.4, 0), Vector3.new(1.6, 1.6, 0.4), M.Glass, H.storm, "QuestPart", { PartId = "StormglassLens", ZoneId = ZONE })
+L.node(nodes, "QuestPart_LanceShaft", CFrame.new(-279, HEAD + 1.4, -107) * CFrame.Angles(0, 0.7, math.rad(20)), Vector3.new(6, 0.4, 0.4), M.Metal, H.brass, "QuestPart", { PartId = "LanceShaft", ZoneId = ZONE })
+
 -- ===== The Overlook (shoulder above the Cannery and the Row) =====
 local cannon = L.model(props, "SignalGun")
 do

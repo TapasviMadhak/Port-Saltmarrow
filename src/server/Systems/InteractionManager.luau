@@ -72,11 +72,8 @@ local function activePlayerCount(leaving: Player?): number
 end
 
 local function computeDoorActionText(entry: DoorEntry, pc: number): string
-	if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(entry.fromZone) then
-		if WaveManager.isWaveActive() then
-			return string.format("Locked (Clear Wave First — %d Left)", WaveManager.getRemainingCount())
-		end
-		return "Locked (Survive & Clear Current Wave First)"
+	if not WaveManager.isZoneWaveCleared(entry.fromZone) then
+		return "Locked: clear a wave here first"
 	end
 	local missingPower = entry.requiresPower and not MapService.isPowerOn()
 	local missingKey = entry.requiredKey ~= nil and not MapService.hasKey(entry.requiredKey)
@@ -124,13 +121,11 @@ local function refreshDoorPrompts(leaving: Player?)
 			entry.prompt.ActionText = computeDoorActionText(entry, pc)
 		end
 	end
-	local powerBusy = WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared("3")
+	local powerBusy = not WaveManager.isZoneWaveCleared("3")
 	for _, sw in powerSwitches do
 		if sw.inst.Parent and not MapService.isPowerOn() then
 			sw.prompt.ActionText = if powerBusy
-				then (if WaveManager.isWaveActive()
-					then string.format("Clear Wave First (%d Left)", WaveManager.getRemainingCount())
-					else "Clear Canning Co. Wave First")
+				then "Clear a Canning Co. wave first"
 				else "Restore Power"
 		end
 	end
@@ -298,13 +293,8 @@ local function setupDoor(inst: Instance)
 			Net.fire(player, "Notify", `Locked — unlock Zone {fromZone} before opening this gate!`, "Error")
 			return
 		end
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(fromZone) then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Locked — clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
+		if not WaveManager.isZoneWaveCleared(fromZone) then
+			Net.fire(player, "Notify", "This zone's first wave isn't cleared yet. Clear one wave here to unlock it.", "Error")
 			return
 		end
 		local missingPower = requiresPower and not MapService.isPowerOn()
@@ -533,8 +523,8 @@ local function setupPowerSwitch(inst: Instance)
 		host,
 		"PowerPrompt",
 		"Main Dynamo",
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared("3")
-			then "Clear Canning Co. Wave First"
+		if not WaveManager.isZoneWaveCleared("3")
+			then "Clear a Canning Co. wave first"
 			else "Restore Power",
 		0.5,
 		10
@@ -552,13 +542,8 @@ local function setupPowerSwitch(inst: Instance)
 		if MapService.isPowerOn() then
 			return
 		end
-		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared("3") then
-			Net.fire(
-				player,
-				"Notify",
-				string.format("Clear the Canning Co. wave before restoring the Main Dynamo! (%d left)", WaveManager.getRemainingCount()),
-				"Error"
-			)
+		if not WaveManager.isZoneWaveCleared("3") then
+			Net.fire(player, "Notify", "Clear a Canning Co. wave before restoring the Main Dynamo.", "Error")
 			return
 		end
 		MapService.setPower(true)

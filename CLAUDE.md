@@ -57,7 +57,7 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 
 ### Linear Progression Flow (`1 → 2 → 5 → 3 → 4 → 6 → Exfil`)
 
-Progression doors, keys, switches, fuses, and calling Exfil are gated behind clearing the current zone's active wave (`CurrentZoneWaveCleared == true`). Intermission holds up to 75s once cleared so players can complete objectives; remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
+Waves never stop: a 6s break (`Waves.IntermissionTime`) then the next round, whether or not the team has opened the next zone. A zone's doors, keys, switches, fuses and lance parts unlock once **one wave that started with that zone open** has been cleared (`WaveManager.isZoneWaveCleared`); after that they work mid-wave. Remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
 
 1. **Zone 1 (Ferry Pier, Spawn) → Zone 2 (Quay):**
    - Clear Wave 1 & buy door `Barrier_FerryPier_to_Quay` ($750 team-pooled).
@@ -75,7 +75,8 @@ Progression doors, keys, switches, fuses, and calling Exfil are gated behind cle
    - Clear Upper Lobby wave, collect `Key_Lighthouse` ("LIGHTHOUSE KEY") from Customs House counter.
    - Unlock `Barrier_Row_to_BeaconHead` ($0, requires `Key_Lighthouse`), ascending the `BeaconRoad` stone stairway.
 6. **Endgame / Exfil (Fish Pier):**
-   - Clear Beacon Head wave, gather 3 Lamp Fuses (`LampFuse` 1-3) → Insert into `FuseSocket`s → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`), activating the Fish Pier signal beacon.
+   - Clear a Beacon Head wave, then forge the **Stormglass Lance** (`PlasmaRay`): 3 `QuestPart`s on the headland (Fog Signal House compressor, sheep fold, upturned dinghy) → `WeaponBench_StormForge` at the foot of the signal mast, which charges for 45s only while a player stands within 22 studs, under its own horde (walkers, hounds, 2 brutes). Each player then takes a lance from the forge. It deals 3× damage to the Dockyard Titan (`BossMultiplier`) and is not in the Mystery Box. The `LampSwitch` stays locked until the lance exists.
+   - Gather 3 Lamp Fuses (`LampFuse` 1-3) → Insert into `FuseSocket`s → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`), activating the Fish Pier signal beacon.
    - Ring Fish Pier bell (`ExfilPoint`, $5000 team-pooled) to moor the Pilot Rescue Boat with a 55-stud Extraction Zone ring, top-center timer, Dockyard Titan boss HP bar, and out-of-zone warning/return arrow. Victory upon clearing hostiles inside the Fish Pier zone (or surviving 90s with Titan defeated inside zone).
 
 ### Sealed Shortcuts & Barriers
@@ -111,7 +112,7 @@ Roblox Studio connects via MCP server (`localhost:58741`). Since MCP playtest ou
 - `round <n>` — Skip to wave `n`
 - `power` — Toggle cannery power switch
 - `unlock` — Unlock all zones, power, and keys
-- `quest <keys|strongroom|lance|light|all>` — Fast-forward objectives
+- `quest <keys|strongroom|forge|lance|light|all>` — Fast-forward objectives (`forge` collects the lance parts and starts the forge charge; stand at it with `tp forge`)
 - `tp <zone>` — Teleport player to zone (1-6, exfil)
 - `spawn <type>` — Spawn Walker, Sprinter, Brute, or Hellhound
 - `killall` / `heal` / `down` / `revive` / `exfil`
@@ -124,6 +125,8 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 - Flicker comes from two parts sharing a face plane: offset surface detail by at least 0.05.
 - `L.DAYTIME = true` builds street lamps unlit, and the `daylight` step switches off every light not in `INDOOR_LIGHTS`, so the sun alone casts the outdoor shadows.
 - Smooth terrain renders ~2 studs above its fill: always use `L.terrainBox`. Water only fills empty cells.
+- Gun models: `node tools/run-luau.mjs tools/weapon-models.luau` builds `WeaponModels.LMG` and `.StormglassLance` (part-built, `FixedFinish` attribute); run it before weapon-colors.
+- Cipher digits: once read, a `CipherDigit` billboard stays over each strongroom clue until the match resets.
 - Gun textures: Roblox stopped serving four of the weapon kit textures (rifle, pistol, SMG, sniper). `node tools/run-luau.mjs tools/weapon-colors.luau` paints those guns gunmetal/walnut and restores any texture that loads again; rerun it after replacing `WeaponModels` or rebuilding wall-buys.
 - If everything turns invisible or grey at once (zombies, guns) and the output shows `HTTP 403` on assets, Studio's Roblox login is broken (it happened once when the account was locked): fix the login, not the code.
 - Sign lettering: `L.label` maps painted boards (`Enum.Font.Antique` callers) to Merriweather and machine/gate plates (`GothamBlack`) to Oswald, with a margin; keep new signs on those two.
