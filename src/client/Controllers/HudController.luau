@@ -5,8 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Exfil = require(Shared.Config.Exfil)
 local Net = require(Shared.Net)
 local Perks = require(Shared.Config.Perks)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
@@ -48,17 +50,47 @@ local vignetteEdges: { { frame: Frame, gradient: UIGradient } } = {}
 local vignetteFlashAlpha = 0
 local vignetteFlashColor = COLOR_CRIMSON
 
--- Wave / mission panel
+-- Wave / compact checklist panel
+type ChecklistRow = {
+	frame: Frame,
+	box: Frame,
+	boxStroke: UIStroke,
+	glyph: TextLabel,
+	label: TextLabel,
+}
 local wavePanel: Frame
 local waveLabel: TextLabel
 local phaseLabel: TextLabel
 local hostilesLabel: TextLabel
 local powerPill: TextLabel
 local exfilPill: TextLabel
-local stageDirectorFrame: Frame
-local stageDirectorLabel: TextLabel
-local missionFrame: Frame
-local missionLabel: TextLabel
+local checklistFrame: Frame
+local checklistHeaderLabel: TextLabel
+local hintKeyPill: TextButton
+local hintPillStroke: UIStroke
+local collapseKeyPill: TextButton
+local checklistRowsContainer: Frame
+local checklistRows: { ChecklistRow } = {}
+local checklistCollapsed = false
+
+-- Top-center Exfil banner
+local exfilBanner: Frame
+local exfilBannerStroke: UIStroke
+local exfilTimerLabel: TextLabel
+local exfilBossFill: Frame
+local exfilBossText: TextLabel
+local exfilZoneLabel: TextLabel
+
+-- On-demand [H] Scout Hint & 3D directional arrow
+local HINT_COOLDOWN = 20
+local HINT_DURATION = 4.5
+local hintCooldownUntil = 0
+local hintActiveUntil = 0
+local hintZombieMode = false
+local scoutArrowModel: Model? = nil
+local scoutArrowParts: { BasePart } = {}
+local scoutArrowBillboard: BillboardGui? = nil
+local scoutArrowDistLabel: TextLabel? = nil
 
 -- Co-op squad panel
 type SquadRow = {
@@ -135,6 +167,11 @@ end
 
 local function boolAttr(inst: Instance, name: string): boolean
 	return inst:GetAttribute(name) == true
+end
+
+local function vec3Attr(inst: Instance, name: string, fallback: Vector3): Vector3
+	local value = inst:GetAttribute(name)
+	return if typeof(value) == "Vector3" then value else fallback
 end
 
 local function addCorner(parent: Instance, radius: number)
@@ -223,16 +260,20 @@ local function buildVignette()
 	end
 end
 
+local triggerScoutHint: () -> ()
+local toggleChecklistCollapse: () -> ()
+
 local function buildTopLeftPanel()
-	local panel = makePanel("WavePanel", Vector2.new(0, 0), UDim2.fromOffset(20, 52), UDim2.fromOffset(356, 98), gui)
+	table.clear(checklistRows)
+	local panel = makePanel("WavePanel", Vector2.new(0, 0), UDim2.fromOffset(20, 52), UDim2.fromOffset(262, 72), gui)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	wavePanel = panel
 
 	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 10)
-	padding.PaddingBottom = UDim.new(0, 10)
-	padding.PaddingLeft = UDim.new(0, 14)
-	padding.PaddingRight = UDim.new(0, 14)
+	padding.PaddingTop = UDim.new(0, 8)
+	padding.PaddingBottom = UDim.new(0, 8)
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = UDim.new(0, 10)
 	padding.Parent = panel
 
 	local layout = Instance.new("UIListLayout")
@@ -242,7 +283,7 @@ local function buildTopLeftPanel()
 
 	local topRow = Instance.new("Frame")
 	topRow.Name = "TopRow"
-	topRow.Size = UDim2.new(1, 0, 0, 28)
+	topRow.Size = UDim2.new(1, 0, 0, 22)
 	topRow.BackgroundTransparency = 1
 	topRow.LayoutOrder = 1
 	topRow.Parent = panel
@@ -250,9 +291,9 @@ local function buildTopLeftPanel()
 	waveLabel = makeLabel(
 		"WaveLabel",
 		UDim2.fromOffset(0, 0),
-		UDim2.new(0.45, 0, 1, 0),
+		UDim2.new(0.46, 0, 1, 0),
 		Enum.Font.GothamBlack,
-		22,
+		18,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
 		topRow
@@ -260,10 +301,10 @@ local function buildTopLeftPanel()
 
 	phaseLabel = makeLabel(
 		"PhaseLabel",
-		UDim2.fromScale(0.45, 0),
-		UDim2.new(0.55, 0, 1, 0),
+		UDim2.fromScale(0.46, 0),
+		UDim2.new(0.54, 0, 1, 0),
 		Enum.Font.GothamBold,
-		13,
+		11,
 		COLOR_TEAL,
 		Enum.TextXAlignment.Right,
 		topRow
@@ -271,7 +312,7 @@ local function buildTopLeftPanel()
 
 	local midRow = Instance.new("Frame")
 	midRow.Name = "MidRow"
-	midRow.Size = UDim2.new(1, 0, 0, 22)
+	midRow.Size = UDim2.new(1, 0, 0, 18)
 	midRow.BackgroundTransparency = 1
 	midRow.LayoutOrder = 2
 	midRow.Parent = panel
@@ -279,9 +320,9 @@ local function buildTopLeftPanel()
 	hostilesLabel = makeLabel(
 		"HostilesLabel",
 		UDim2.fromOffset(0, 0),
-		UDim2.new(0.48, 0, 1, 0),
+		UDim2.new(0.46, 0, 1, 0),
 		Enum.Font.GothamMedium,
-		14,
+		12,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Left,
 		midRow
@@ -289,8 +330,8 @@ local function buildTopLeftPanel()
 
 	local statusRow = Instance.new("Frame")
 	statusRow.Name = "StatusRow"
-	statusRow.Position = UDim2.fromScale(0.48, 0)
-	statusRow.Size = UDim2.new(0.52, 0, 1, 0)
+	statusRow.Position = UDim2.fromScale(0.46, 0)
+	statusRow.Size = UDim2.new(0.54, 0, 1, 0)
 	statusRow.BackgroundTransparency = 1
 	statusRow.Parent = midRow
 
@@ -298,16 +339,16 @@ local function buildTopLeftPanel()
 	statusLayout.FillDirection = Enum.FillDirection.Horizontal
 	statusLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	statusLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	statusLayout.Padding = UDim.new(0, 6)
+	statusLayout.Padding = UDim.new(0, 4)
 	statusLayout.Parent = statusRow
 
 	powerPill = Instance.new("TextLabel")
 	powerPill.Name = "PowerPill"
-	powerPill.Size = UDim2.fromOffset(78, 18)
+	powerPill.Size = UDim2.fromOffset(68, 16)
 	powerPill.BackgroundColor3 = COLOR_BG_ALT
 	powerPill.BackgroundTransparency = 0.1
 	powerPill.Font = Enum.Font.GothamBold
-	powerPill.TextSize = 11
+	powerPill.TextSize = 10
 	powerPill.TextColor3 = COLOR_MUTED
 	powerPill.Text = "POWER OFF"
 	powerPill.Parent = statusRow
@@ -315,96 +356,283 @@ local function buildTopLeftPanel()
 
 	exfilPill = Instance.new("TextLabel")
 	exfilPill.Name = "ExfilPill"
-	exfilPill.Size = UDim2.fromOffset(66, 18)
+	exfilPill.Size = UDim2.fromOffset(48, 16)
 	exfilPill.BackgroundColor3 = Color3.fromRGB(22, 62, 54)
 	exfilPill.BackgroundTransparency = 0.1
 	exfilPill.Font = Enum.Font.GothamBold
-	exfilPill.TextSize = 11
+	exfilPill.TextSize = 10
 	exfilPill.TextColor3 = COLOR_EMERALD
 	exfilPill.Text = "EXFIL"
 	exfilPill.Visible = false
 	exfilPill.Parent = statusRow
 	addCorner(exfilPill, 4)
 
-	stageDirectorFrame = Instance.new("Frame")
-	stageDirectorFrame.Name = "StageDirectorFrame"
-	stageDirectorFrame.Size = UDim2.new(1, 0, 0, 22)
-	stageDirectorFrame.AutomaticSize = Enum.AutomaticSize.Y
-	stageDirectorFrame.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
-	stageDirectorFrame.BackgroundTransparency = 0.15
-	stageDirectorFrame.ClipsDescendants = true
-	stageDirectorFrame.LayoutOrder = 3
-	stageDirectorFrame.Visible = false
-	stageDirectorFrame.Parent = panel
-	addCorner(stageDirectorFrame, 4)
-	addStroke(stageDirectorFrame, COLOR_BRASS, 1, 0.5)
+	checklistFrame = Instance.new("Frame")
+	checklistFrame.Name = "ChecklistFrame"
+	checklistFrame.Size = UDim2.new(1, 0, 0, 22)
+	checklistFrame.AutomaticSize = Enum.AutomaticSize.Y
+	checklistFrame.BackgroundColor3 = COLOR_BG_ALT
+	checklistFrame.BackgroundTransparency = 0.2
+	checklistFrame.LayoutOrder = 3
+	checklistFrame.Parent = panel
+	addCorner(checklistFrame, 5)
+	addStroke(checklistFrame, COLOR_STROKE, 1, 0.35)
 
-	local accentBar = Instance.new("Frame")
-	accentBar.Name = "GoldAccent"
-	accentBar.Position = UDim2.fromOffset(0, 0)
-	accentBar.Size = UDim2.new(0, 3, 1, 0)
-	accentBar.BackgroundColor3 = COLOR_BRASS
-	accentBar.BorderSizePixel = 0
-	accentBar.Parent = stageDirectorFrame
+	local cPad = Instance.new("UIPadding")
+	cPad.PaddingTop = UDim.new(0, 5)
+	cPad.PaddingBottom = UDim.new(0, 5)
+	cPad.PaddingLeft = UDim.new(0, 7)
+	cPad.PaddingRight = UDim.new(0, 7)
+	cPad.Parent = checklistFrame
 
-	local directorContent = Instance.new("Frame")
-	directorContent.Name = "Content"
-	directorContent.Position = UDim2.fromOffset(3, 0)
-	directorContent.Size = UDim2.new(1, -3, 0, 0)
-	directorContent.AutomaticSize = Enum.AutomaticSize.Y
-	directorContent.BackgroundTransparency = 1
-	directorContent.Parent = stageDirectorFrame
+	local cLayout = Instance.new("UIListLayout")
+	cLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	cLayout.Padding = UDim.new(0, 3)
+	cLayout.Parent = checklistFrame
 
-	local dPad = Instance.new("UIPadding")
-	dPad.PaddingTop = UDim.new(0, 4)
-	dPad.PaddingBottom = UDim.new(0, 4)
-	dPad.PaddingLeft = UDim.new(0, 7)
-	dPad.PaddingRight = UDim.new(0, 8)
-	dPad.Parent = directorContent
+	local headerRow = Instance.new("Frame")
+	headerRow.Name = "HeaderRow"
+	headerRow.Size = UDim2.new(1, 0, 0, 18)
+	headerRow.BackgroundTransparency = 1
+	headerRow.LayoutOrder = 1
+	headerRow.Parent = checklistFrame
 
-	stageDirectorLabel = makeLabel(
-		"StageDirectorLabel",
+	checklistHeaderLabel = makeLabel(
+		"ChecklistHeader",
 		UDim2.fromOffset(0, 0),
-		UDim2.new(1, 0, 0, 0),
-		Enum.Font.GothamBold,
-		12,
+		UDim2.new(1, -86, 1, 0),
+		Enum.Font.GothamBlack,
+		10,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
-		directorContent
+		headerRow
 	)
-	stageDirectorLabel.AutomaticSize = Enum.AutomaticSize.Y
-	stageDirectorLabel.TextWrapped = true
+	checklistHeaderLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	checklistHeaderLabel.Text = "STAGE 1/6 · FERRY PIER"
 
-	missionFrame = Instance.new("Frame")
-	missionFrame.Name = "MissionFrame"
-	missionFrame.Size = UDim2.new(1, 0, 0, 22)
-	missionFrame.AutomaticSize = Enum.AutomaticSize.Y
-	missionFrame.BackgroundColor3 = COLOR_BG_ALT
-	missionFrame.BackgroundTransparency = 0.25
-	missionFrame.LayoutOrder = 4
-	missionFrame.Visible = false
-	missionFrame.Parent = panel
-	addCorner(missionFrame, 4)
+	local keyControls = Instance.new("Frame")
+	keyControls.Name = "KeyControls"
+	keyControls.Position = UDim2.new(1, -84, 0, 0)
+	keyControls.Size = UDim2.fromOffset(84, 18)
+	keyControls.BackgroundTransparency = 1
+	keyControls.Parent = headerRow
 
-	local mPad = Instance.new("UIPadding")
-	mPad.PaddingTop = UDim.new(0, 4)
-	mPad.PaddingBottom = UDim.new(0, 4)
-	mPad.PaddingLeft = UDim.new(0, 8)
-	mPad.PaddingRight = UDim.new(0, 8)
-	mPad.Parent = missionFrame
+	local keyLayout = Instance.new("UIListLayout")
+	keyLayout.FillDirection = Enum.FillDirection.Horizontal
+	keyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	keyLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	keyLayout.Padding = UDim.new(0, 4)
+	keyLayout.Parent = keyControls
 
-	missionLabel = makeLabel(
-		"MissionLabel",
+	hintKeyPill = Instance.new("TextButton")
+	hintKeyPill.Name = "HintPill"
+	hintKeyPill.Size = UDim2.fromOffset(52, 16)
+	hintKeyPill.BackgroundColor3 = COLOR_BG
+	hintKeyPill.BackgroundTransparency = 0.1
+	hintKeyPill.Font = Enum.Font.GothamBold
+	hintKeyPill.TextSize = 9
+	hintKeyPill.TextColor3 = COLOR_TEAL
+	hintKeyPill.Text = "[H] Hint"
+	hintKeyPill.AutoButtonColor = true
+	hintKeyPill.LayoutOrder = 1
+	hintKeyPill.Parent = keyControls
+	addCorner(hintKeyPill, 3)
+	hintPillStroke = addStroke(hintKeyPill, COLOR_TEAL, 1, 0.4)
+	hintKeyPill.Activated:Connect(function()
+		triggerScoutHint()
+	end)
+
+	collapseKeyPill = Instance.new("TextButton")
+	collapseKeyPill.Name = "CollapsePill"
+	collapseKeyPill.Size = UDim2.fromOffset(24, 16)
+	collapseKeyPill.BackgroundColor3 = COLOR_BG
+	collapseKeyPill.BackgroundTransparency = 0.1
+	collapseKeyPill.Font = Enum.Font.GothamBold
+	collapseKeyPill.TextSize = 9
+	collapseKeyPill.TextColor3 = COLOR_MUTED
+	collapseKeyPill.Text = "[J]"
+	collapseKeyPill.AutoButtonColor = true
+	collapseKeyPill.LayoutOrder = 2
+	collapseKeyPill.Parent = keyControls
+	addCorner(collapseKeyPill, 3)
+	addStroke(collapseKeyPill, COLOR_STROKE, 1, 0.4)
+	collapseKeyPill.Activated:Connect(function()
+		toggleChecklistCollapse()
+	end)
+
+	checklistRowsContainer = Instance.new("Frame")
+	checklistRowsContainer.Name = "Rows"
+	checklistRowsContainer.Size = UDim2.new(1, 0, 0, 0)
+	checklistRowsContainer.AutomaticSize = Enum.AutomaticSize.Y
+	checklistRowsContainer.BackgroundTransparency = 1
+	checklistRowsContainer.LayoutOrder = 2
+	checklistRowsContainer.Parent = checklistFrame
+
+	local rowsLayout = Instance.new("UIListLayout")
+	rowsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowsLayout.Padding = UDim.new(0, 3)
+	rowsLayout.Parent = checklistRowsContainer
+
+	for i = 1, 5 do
+		local rowFrame = Instance.new("Frame")
+		rowFrame.Name = "CheckRow_" .. i
+		rowFrame.Size = UDim2.new(1, 0, 0, 16)
+		rowFrame.AutomaticSize = Enum.AutomaticSize.Y
+		rowFrame.BackgroundTransparency = 1
+		rowFrame.LayoutOrder = i
+		rowFrame.Visible = false
+		rowFrame.Parent = checklistRowsContainer
+
+		local box = Instance.new("Frame")
+		box.Name = "Box"
+		box.Position = UDim2.fromOffset(0, 2)
+		box.Size = UDim2.fromOffset(12, 12)
+		box.BackgroundColor3 = COLOR_BG
+		box.BorderSizePixel = 0
+		box.Parent = rowFrame
+		addCorner(box, 3)
+		local boxStroke = addStroke(box, COLOR_STROKE, 1, 0.2)
+
+		local glyph = Instance.new("TextLabel")
+		glyph.Name = "Glyph"
+		glyph.Size = UDim2.fromScale(1, 1)
+		glyph.BackgroundTransparency = 1
+		glyph.Font = Enum.Font.GothamBlack
+		glyph.TextSize = 9
+		glyph.TextColor3 = COLOR_TEXT
+		glyph.Text = ""
+		glyph.Parent = box
+
+		local label = makeLabel(
+			"Text",
+			UDim2.fromOffset(18, 0),
+			UDim2.new(1, -18, 0, 16),
+			Enum.Font.GothamMedium,
+			11,
+			COLOR_MUTED,
+			Enum.TextXAlignment.Left,
+			rowFrame
+		)
+		label.AutomaticSize = Enum.AutomaticSize.Y
+		label.TextWrapped = true
+
+		table.insert(checklistRows, {
+			frame = rowFrame,
+			box = box,
+			boxStroke = boxStroke,
+			glyph = glyph,
+			label = label,
+		})
+	end
+end
+
+local function buildExfilBanner()
+	exfilBanner = makePanel(
+		"ExfilBanner",
+		Vector2.new(0.5, 0),
+		UDim2.new(0.5, 0, 0, 14),
+		UDim2.fromOffset(420, 96),
+		gui
+	)
+	exfilBanner.AutomaticSize = Enum.AutomaticSize.Y
+	exfilBanner.BackgroundTransparency = 0.1
+	exfilBanner.Visible = false
+	exfilBanner.ZIndex = 12
+	exfilBannerStroke = exfilBanner:FindFirstChildOfClass("UIStroke") :: UIStroke
+	exfilBannerStroke.Color = COLOR_EMERALD
+	exfilBannerStroke.Thickness = 1.5
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 12)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.Parent = exfilBanner
+
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = exfilBanner
+
+	local topRow = Instance.new("Frame")
+	topRow.Name = "Header"
+	topRow.Size = UDim2.new(1, 0, 0, 26)
+	topRow.BackgroundTransparency = 1
+	topRow.LayoutOrder = 1
+	topRow.ZIndex = 13
+	topRow.Parent = exfilBanner
+
+	local titleLbl = makeLabel(
+		"Title",
 		UDim2.fromOffset(0, 0),
-		UDim2.new(1, 0, 0, 0),
-		Enum.Font.GothamBold,
-		12,
-		COLOR_TEAL,
+		UDim2.new(0.65, 0, 1, 0),
+		Enum.Font.GothamBlack,
+		13,
+		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
-		missionFrame
+		topRow
 	)
-	missionLabel.AutomaticSize = Enum.AutomaticSize.Y
-	missionLabel.TextWrapped = true
+	titleLbl.Text = "⚓ PILOT BOAT EXTRACTION"
+	titleLbl.ZIndex = 14
+
+	exfilTimerLabel = makeLabel(
+		"Timer",
+		UDim2.fromScale(0.65, 0),
+		UDim2.new(0.35, 0, 1, 0),
+		Enum.Font.GothamBlack,
+		22,
+		COLOR_EMERALD,
+		Enum.TextXAlignment.Right,
+		topRow
+	)
+	exfilTimerLabel.Text = "01:30"
+	exfilTimerLabel.ZIndex = 14
+
+	local bossTrack = Instance.new("Frame")
+	bossTrack.Name = "BossHpTrack"
+	bossTrack.Size = UDim2.new(1, 0, 0, 18)
+	bossTrack.BackgroundColor3 = COLOR_BG_ALT
+	bossTrack.BorderSizePixel = 0
+	bossTrack.LayoutOrder = 2
+	bossTrack.ZIndex = 13
+	bossTrack.Parent = exfilBanner
+	addCorner(bossTrack, 4)
+	addStroke(bossTrack, COLOR_STROKE, 1, 0.25)
+
+	exfilBossFill = Instance.new("Frame")
+	exfilBossFill.Name = "Fill"
+	exfilBossFill.Size = UDim2.fromScale(1, 1)
+	exfilBossFill.BackgroundColor3 = COLOR_CRIMSON
+	exfilBossFill.BorderSizePixel = 0
+	exfilBossFill.ZIndex = 14
+	exfilBossFill.Parent = bossTrack
+	addCorner(exfilBossFill, 4)
+
+	exfilBossText = makeLabel(
+		"BossText",
+		UDim2.fromOffset(0, 0),
+		UDim2.fromScale(1, 1),
+		Enum.Font.GothamBold,
+		11,
+		COLOR_TEXT,
+		Enum.TextXAlignment.Center,
+		bossTrack
+	)
+	exfilBossText.Text = "DOCKYARD TITAN INCOMING..."
+	exfilBossText.ZIndex = 15
+
+	exfilZoneLabel = Instance.new("TextLabel")
+	exfilZoneLabel.Name = "ZoneStatus"
+	exfilZoneLabel.Size = UDim2.new(1, 0, 0, 22)
+	exfilZoneLabel.BackgroundColor3 = Color3.fromRGB(20, 62, 46)
+	exfilZoneLabel.Font = Enum.Font.GothamBlack
+	exfilZoneLabel.TextSize = 11
+	exfilZoneLabel.TextColor3 = Color3.fromRGB(130, 245, 175)
+	exfilZoneLabel.Text = "✓ IN EXTRACTION ZONE (FISH PIER) — HOLD POSITION"
+	exfilZoneLabel.LayoutOrder = 3
+	exfilZoneLabel.ZIndex = 13
+	exfilZoneLabel.Parent = exfilBanner
+	addCorner(exfilZoneLabel, 4)
 end
 
 local function buildSquadPanel()
@@ -936,7 +1164,7 @@ local function updateSquadPanelPosition()
 	if not wavePanel or not squadPanel then
 		return
 	end
-	local topY = math.max(196, 52 + wavePanel.AbsoluteSize.Y + 8)
+	local topY = math.max(120, 52 + wavePanel.AbsoluteSize.Y + 8)
 	squadPanel.Position = UDim2.fromOffset(20, topY)
 end
 
@@ -1121,17 +1349,77 @@ local function refreshSquadPanel()
 	teamPoolLabel.Text = `TEAM POOL: {formatCredits(teamTotal)}`
 end
 
+local function refreshExfilBanner(): (boolean, number)
+	local phase = strAttr(gameState, "Phase", "Waiting")
+	local show = phase == "Exfil"
+	exfilBanner.Visible = show
+	if toastFrame then
+		toastFrame.Position = UDim2.new(0.5, 0, 0, if show then 118 else 62)
+	end
+	if not show then
+		return false, 0
+	end
+
+	local now = workspace:GetServerTimeNow()
+	local exfilEnds = numAttr(gameState, "ExfilEndsAt", now)
+	local secsLeft = math.max(0, math.ceil(exfilEnds - now))
+	local mins = math.floor(secsLeft / 60)
+	local remSecs = secsLeft % 60
+	exfilTimerLabel.Text = string.format("%02d:%02d", mins, remSecs)
+
+	local flashUrgent = secsLeft < 20 and (math.floor(os.clock() * 4) % 2 == 0)
+	exfilTimerLabel.TextColor3 = if secsLeft < 20
+		then (if flashUrgent then COLOR_CRIMSON else Color3.fromRGB(255, 160, 140))
+		else COLOR_EMERALD
+
+	local bossHp = numAttr(gameState, "ExfilBossHP", 0)
+	local bossMax = numAttr(gameState, "ExfilBossMaxHP", 0)
+	if bossMax > 0 then
+		if bossHp > 0 then
+			local frac = math.clamp(bossHp / bossMax, 0, 1)
+			exfilBossFill.Size = UDim2.fromScale(frac, 1)
+			exfilBossFill.BackgroundColor3 = COLOR_CRIMSON
+			exfilBossText.Text = string.format("DOCKYARD TITAN — %d / %d HP", math.ceil(bossHp), math.ceil(bossMax))
+		else
+			exfilBossFill.Size = UDim2.fromScale(1, 1)
+			exfilBossFill.BackgroundColor3 = COLOR_EMERALD
+			exfilBossText.Text = "✓ DOCKYARD TITAN DEFEATED"
+		end
+	else
+		exfilBossFill.Size = UDim2.fromScale(1, 1)
+		exfilBossFill.BackgroundColor3 = COLOR_AMBER
+		exfilBossText.Text = "DOCKYARD TITAN INCOMING..."
+	end
+
+	local bellPos = vec3Attr(gameState, "ExfilBellPos", Vector3.new(-36, 9, 155))
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local dist = if root and root:IsA("BasePart") then (root.Position - bellPos).Magnitude else 0
+	local outsideZone = dist > Exfil.ClearRadius
+
+	if outsideZone then
+		local blink = math.floor(os.clock() * 4) % 2 == 0
+		exfilZoneLabel.BackgroundColor3 = if blink then Color3.fromRGB(145, 28, 32) else Color3.fromRGB(88, 20, 26)
+		exfilZoneLabel.TextColor3 = Color3.fromRGB(255, 224, 224)
+		exfilZoneLabel.Text = string.format("⚠ OUTSIDE PORT (%d STUDS) — RETURN TO FISH PIER!", math.floor(dist))
+		exfilBannerStroke.Color = COLOR_CRIMSON
+	else
+		exfilZoneLabel.BackgroundColor3 = Color3.fromRGB(20, 62, 46)
+		exfilZoneLabel.TextColor3 = Color3.fromRGB(130, 245, 175)
+		exfilZoneLabel.Text = "✓ IN EXTRACTION ZONE (FISH PIER) — HOLD POSITION"
+		exfilBannerStroke.Color = COLOR_EMERALD
+	end
+
+	return outsideZone, dist
+end
+
 local function refreshWavePanel()
 	local round = numAttr(gameState, "Round", 0)
 	local phase = strAttr(gameState, "Phase", "Waiting")
 	local remaining = numAttr(gameState, "ZombiesRemaining", 0)
 	local powerOn = boolAttr(gameState, "PowerOn")
 	local exfilAvailable = boolAttr(gameState, "ExfilAvailable")
-	local directorText = strAttr(gameState, "StageDirectorText", "")
-	local missionText = strAttr(gameState, "MissionText", "")
-	local now = workspace:GetServerTimeNow()
-	local missionEnds = numAttr(gameState, "MissionEndsAt", 0)
-	local exfilEnds = numAttr(gameState, "ExfilEndsAt", 0)
+	local rawChecklist = strAttr(gameState, "ObjectiveChecklist", "")
 
 	waveLabel.Text = if round > 0 then string.format("WAVE %02d", round) else "PORT SALTMARROW"
 	phaseLabel.Text = PHASE_LABELS[phase] or string.upper(phase)
@@ -1159,33 +1447,53 @@ local function refreshWavePanel()
 
 	exfilPill.Visible = exfilAvailable
 
-	if directorText ~= "" then
-		stageDirectorFrame.Visible = true
-		stageDirectorLabel.Text = directorText
-	else
-		stageDirectorFrame.Visible = false
-		stageDirectorLabel.Text = ""
-	end
+	local tokens = if rawChecklist ~= "" then string.split(rawChecklist, "|") else {}
+	local header = tokens[1] or "OBJECTIVES"
+	checklistHeaderLabel.Text = header
 
-	local lines: { string } = {}
-	if missionText ~= "" then
-		if missionEnds > now then
-			table.insert(lines, `{missionText} ({math.ceil(missionEnds - now)}s)`)
-		else
-			table.insert(lines, missionText)
+	if checklistCollapsed then
+		checklistRowsContainer.Visible = false
+		collapseKeyPill.Text = "[J]+"
+	else
+		checklistRowsContainer.Visible = true
+		collapseKeyPill.Text = "[J]"
+		for i = 1, #checklistRows do
+			local row = checklistRows[i]
+			local entry = tokens[i + 1]
+			if entry and entry ~= "" then
+				local sep = string.find(entry, ":", 1, true)
+				local status = if sep then string.sub(entry, 1, sep - 1) else "0"
+				local text = if sep then string.sub(entry, sep + 1) else entry
+				row.frame.Visible = true
+				row.label.Text = text
+				if status == "1" then
+					row.box.BackgroundColor3 = Color3.fromRGB(36, 138, 86)
+					row.boxStroke.Color = COLOR_EMERALD
+					row.glyph.Text = "✓"
+					row.glyph.TextColor3 = COLOR_TEXT
+					row.label.TextColor3 = Color3.fromRGB(148, 224, 178)
+					row.label.Font = Enum.Font.GothamMedium
+				elseif status == "0" then
+					row.box.BackgroundColor3 = COLOR_BG
+					row.boxStroke.Color = COLOR_BRASS
+					row.glyph.Text = "•"
+					row.glyph.TextColor3 = COLOR_BRASS
+					row.label.TextColor3 = COLOR_TEXT
+					row.label.Font = Enum.Font.GothamBold
+				else
+					row.box.BackgroundColor3 = COLOR_BG
+					row.boxStroke.Color = COLOR_STROKE
+					row.glyph.Text = ""
+					row.label.TextColor3 = COLOR_MUTED
+					row.label.Font = Enum.Font.GothamMedium
+				end
+			else
+				row.frame.Visible = false
+			end
 		end
 	end
-	if phase == "Exfil" and exfilEnds > now then
-		table.insert(lines, `Exfil window: {math.ceil(exfilEnds - now)}s`)
-	end
 
-	if #lines > 0 then
-		missionFrame.Visible = true
-		missionLabel.Text = table.concat(lines, string.char(10))
-	else
-		missionFrame.Visible = false
-		missionLabel.Text = ""
-	end
+	refreshExfilBanner()
 	updateSquadPanelPosition()
 end
 
@@ -1299,6 +1607,7 @@ local function showToast(text: string, kind: Types.NotifyKind?)
 		toastStroke.Color = COLOR_TEAL
 	end
 
+	toastFrame.Position = UDim2.new(0.5, 0, 0, if exfilBanner and exfilBanner.Visible then 118 else 62)
 	toastFrame.Visible = true
 	toastFrame.BackgroundTransparency = 0.85
 	toastLabel.TextTransparency = 0.85
@@ -1392,6 +1701,189 @@ local function bindCredits()
 	end
 end
 
+local COMPASS_DIRS = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+
+local function compassBearing(fromPos: Vector3, toPos: Vector3): string
+	local dx = toPos.X - fromPos.X
+	local dz = toPos.Z - fromPos.Z
+	local deg = (math.deg(math.atan2(dx, -dz)) + 360) % 360
+	local idx = math.floor((deg + 22.5) / 45) % 8 + 1
+	return COMPASS_DIRS[idx]
+end
+
+local function findNearestLivingZombiePos(fromPos: Vector3): Vector3?
+	local zombiesFolder = workspace:FindFirstChild("Zombies")
+	if not zombiesFolder then
+		return nil
+	end
+	local bestPos: Vector3? = nil
+	local bestDist = math.huge
+	for _, z in zombiesFolder:GetChildren() do
+		if z:IsA("Model") then
+			local hum = z:FindFirstChildOfClass("Humanoid")
+			local root = z:FindFirstChild("HumanoidRootPart")
+			if hum and hum.Health > 0 and root and root:IsA("BasePart") then
+				local d = (root.Position - fromPos).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPos = root.Position
+				end
+			end
+		end
+	end
+	return bestPos
+end
+
+local function ensureScoutArrow()
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	if scoutArrowModel and scoutArrowModel.Parent == cam then
+		return
+	end
+	if scoutArrowModel then
+		scoutArrowModel:Destroy()
+		scoutArrowModel = nil
+	end
+	table.clear(scoutArrowParts)
+
+	local m = Instance.new("Model")
+	m.Name = "ScoutArrow"
+
+	local function makePart(name: string, size: Vector3, offset: CFrame): BasePart
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CastShadow = false
+		p.Material = Enum.Material.Neon
+		p.Color = COLOR_BRASS
+		p.Transparency = 1
+		p.Size = size
+		p.CFrame = offset
+		p.Parent = m
+		table.insert(scoutArrowParts, p)
+		return p
+	end
+
+	local shaft = makePart("Shaft", Vector3.new(0.14, 0.10, 0.85), CFrame.new(0, 0, 0.15))
+	makePart("WingL", Vector3.new(0.12, 0.11, 0.50), CFrame.new(-0.16, 0, -0.22) * CFrame.Angles(0, math.rad(35), 0))
+	makePart("WingR", Vector3.new(0.12, 0.11, 0.50), CFrame.new(0.16, 0, -0.22) * CFrame.Angles(0, math.rad(-35), 0))
+
+	local bbg = Instance.new("BillboardGui")
+	bbg.Name = "DistTag"
+	bbg.Size = UDim2.fromOffset(140, 22)
+	bbg.StudsOffset = Vector3.new(0, 0.65, 0)
+	bbg.AlwaysOnTop = true
+	bbg.Enabled = false
+	bbg.Parent = shaft
+
+	local distLbl = Instance.new("TextLabel")
+	distLbl.Size = UDim2.fromScale(1, 1)
+	distLbl.BackgroundTransparency = 1
+	distLbl.Font = Enum.Font.GothamBlack
+	distLbl.TextSize = 12
+	distLbl.TextColor3 = COLOR_BRASS
+	distLbl.TextStrokeTransparency = 0.15
+	distLbl.Text = ""
+	distLbl.Parent = bbg
+
+	m.PrimaryPart = shaft
+	m.Parent = cam
+	scoutArrowModel = m
+	scoutArrowBillboard = bbg
+	scoutArrowDistLabel = distLbl
+end
+
+local function updateScoutArrowVisual(active: boolean, targetPos: Vector3?, color: Color3, labelText: string)
+	if not active or not targetPos then
+		if scoutArrowBillboard then
+			scoutArrowBillboard.Enabled = false
+		end
+		for _, p in scoutArrowParts do
+			p.Transparency = 1
+		end
+		return
+	end
+	ensureScoutArrow()
+	local cam = workspace.CurrentCamera
+	local model = scoutArrowModel
+	if not cam or not model then
+		return
+	end
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local originPos = if root and root:IsA("BasePart") then root.Position else cam.CFrame.Position
+
+	local arrowPos = (cam.CFrame * CFrame.new(0, 0.95, -4.5)).Position
+	local dir = targetPos - originPos
+	local lookDir = if dir.Magnitude > 0.25 then dir.Unit else -cam.CFrame.LookVector
+	local pivotCf = CFrame.lookAt(arrowPos, arrowPos + lookDir)
+
+	local shaft = model.PrimaryPart
+	if shaft then
+		shaft.CFrame = pivotCf * CFrame.new(0, 0, 0.15)
+	end
+	local wingL = model:FindFirstChild("WingL")
+	if wingL and wingL:IsA("BasePart") then
+		wingL.CFrame = pivotCf * CFrame.new(-0.16, 0, -0.22) * CFrame.Angles(0, math.rad(35), 0)
+	end
+	local wingR = model:FindFirstChild("WingR")
+	if wingR and wingR:IsA("BasePart") then
+		wingR.CFrame = pivotCf * CFrame.new(0.16, 0, -0.22) * CFrame.Angles(0, math.rad(-35), 0)
+	end
+
+	for _, p in scoutArrowParts do
+		p.Color = color
+		p.Transparency = 0.08
+	end
+	if scoutArrowBillboard and scoutArrowDistLabel then
+		scoutArrowBillboard.Enabled = true
+		scoutArrowDistLabel.Text = labelText
+		scoutArrowDistLabel.TextColor3 = color
+	end
+end
+
+toggleChecklistCollapse = function()
+	checklistCollapsed = not checklistCollapsed
+	refreshWavePanel()
+end
+
+triggerScoutHint = function()
+	local nowClock = os.clock()
+	if nowClock < hintCooldownUntil then
+		local waitSecs = math.ceil(hintCooldownUntil - nowClock)
+		hintPillStroke.Color = COLOR_CRIMSON
+		showToast(string.format("Scout Hint recharging (%ds)", waitSecs), "Error")
+		return
+	end
+
+	hintCooldownUntil = nowClock + HINT_COOLDOWN
+	hintActiveUntil = nowClock + HINT_DURATION
+
+	local phase = strAttr(gameState, "Phase", "Waiting")
+	local remaining = numAttr(gameState, "ZombiesRemaining", 0)
+	local waveCleared = boolAttr(gameState, "CurrentZoneWaveCleared")
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local playerPos = if root and root:IsA("BasePart") then root.Position else Vector3.new(150, 8, 100)
+
+	if phase == "Round" and not waveCleared and remaining > 0 then
+		hintZombieMode = true
+		showToast(string.format("⚔ Clear the current wave first! (%d hostiles left)", remaining), "Info")
+	else
+		hintZombieMode = false
+		local targetPos = vec3Attr(gameState, "HintTargetPos", Vector3.new(150, 6.5, 80))
+		local targetLabel = strAttr(gameState, "HintTargetLabel", "Next Objective")
+		local dist = (targetPos - playerPos).Magnitude
+		local bearing = compassBearing(playerPos, targetPos)
+		local meters = math.max(1, math.round(dist * 0.28))
+		showToast(string.format("🧭 HINT: %s (%s, %dm)", targetLabel, bearing, meters), "Info")
+	end
+end
+
 local function bindCharacter(character: Model?)
 	currentHumanoid = if character then character:WaitForChild("Humanoid", 10) :: Humanoid? else nil
 end
@@ -1470,6 +1962,7 @@ function HudController.init()
 
 	buildVignette()
 	buildTopLeftPanel()
+	buildExfilBanner()
 	buildSquadPanel()
 	buildToastBanner()
 	buildBottomLeftPanel()
@@ -1502,12 +1995,30 @@ function HudController.start()
 	Players.PlayerAdded:Connect(refreshSquadPanel)
 	Players.PlayerRemoving:Connect(refreshSquadPanel)
 
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.H then
+			triggerScoutHint()
+		elseif input.KeyCode == Enum.KeyCode.J then
+			toggleChecklistCollapse()
+		end
+	end)
+
 	for _, attrName in {
 		"Round",
 		"Phase",
 		"ZombiesRemaining",
 		"PowerOn",
 		"ExfilAvailable",
+		"ObjectiveChecklist",
+		"CurrentZoneWaveCleared",
+		"HintTargetPos",
+		"HintTargetLabel",
+		"ExfilBellPos",
+		"ExfilBossHP",
+		"ExfilBossMaxHP",
 		"StageDirectorText",
 		"TeamCredits",
 		"MissionText",
@@ -1568,9 +2079,52 @@ function HudController.start()
 		local now = workspace:GetServerTimeNow()
 		local clockNow = os.clock()
 
-		-- Keep mission & exfil countdowns ticking cleanly.
-		if missionFrame.Visible then
-			refreshWavePanel()
+		local outsideExfilZone, exfilDist = refreshExfilBanner()
+
+		-- Update [H] Hint cooldown indicator
+		if clockNow < hintCooldownUntil then
+			local secs = math.ceil(hintCooldownUntil - clockNow)
+			hintKeyPill.Text = string.format("[H] %ds", secs)
+			hintKeyPill.TextColor3 = COLOR_MUTED
+			hintPillStroke.Color = COLOR_STROKE
+		else
+			hintKeyPill.Text = "[H] Hint"
+			hintKeyPill.TextColor3 = COLOR_TEAL
+			hintPillStroke.Color = COLOR_TEAL
+		end
+
+		-- Update 3D Scout Hint / Exfil Return Arrow
+		if outsideExfilZone then
+			local bellPos = vec3Attr(gameState, "ExfilBellPos", Vector3.new(-36, 9, 155))
+			local meters = math.max(1, math.round(exfilDist * 0.28))
+			updateScoutArrowVisual(
+				true,
+				bellPos,
+				COLOR_CRIMSON,
+				string.format("▲ RETURN TO PIER (%dm)", meters)
+			)
+		elseif clockNow < hintActiveUntil then
+			local char = localPlayer.Character
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			local playerPos = if root and root:IsA("BasePart") then root.Position else Vector3.new(150, 8, 100)
+			local targetPos: Vector3? = nil
+			local arrowColor = COLOR_BRASS
+			local arrowTag = "▲ "
+			if hintZombieMode and strAttr(gameState, "Phase", "") == "Round" and not boolAttr(gameState, "CurrentZoneWaveCleared") then
+				targetPos = findNearestLivingZombiePos(playerPos)
+				arrowColor = COLOR_CRIMSON
+				arrowTag = "▲ HOSTILE "
+			end
+			if not targetPos then
+				targetPos = vec3Attr(gameState, "HintTargetPos", Vector3.new(150, 6.5, 80))
+				arrowColor = COLOR_BRASS
+				arrowTag = "▲ "
+			end
+			local dist = ((targetPos :: Vector3) - playerPos).Magnitude
+			local meters = math.max(1, math.round(dist * 0.28))
+			updateScoutArrowVisual(true, targetPos, arrowColor, string.format("%s%dm", arrowTag, meters))
+		else
+			updateScoutArrowVisual(false, nil, COLOR_BRASS, "")
 		end
 
 		if clockNow - lastSquadRefresh >= 0.15 then

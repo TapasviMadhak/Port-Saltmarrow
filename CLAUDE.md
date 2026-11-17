@@ -36,7 +36,7 @@ Round-based co-op zombie survival shooter set in **Port Saltmarrow** (an origina
 - **Server Authority:** All stateful logic (credits, health, damage, waves, doors, keys, inventory) is validated and owned by the server. Clients send intents only (`FireWeapon`, `Interact`).
 - **Entry Points:** Single server entry (`src/server/Main.server.luau`) and single client entry (`src/client/Main.client.luau`). Two-phase bootstrap: call `init()` on all modules before `start()`.
 - **Communication:** Server creates all Remotes up-front from `Shared/Remotes.luau`. Remote payload types live in `Shared/Types.luau`. No ad-hoc remotes.
-- **State Replication:** Replicated match state lives as attributes on `ReplicatedStorage.GameState` (Round, Phase, PowerOn, UnlockedZones, FoundKeys, StageDirectorText, MissionText, NextZoneGoal, TeamCredits, ExfilAvailable).
+- **State Replication:** Replicated match state lives as attributes on `ReplicatedStorage.GameState` (Round, Phase, PowerOn, UnlockedZones, ClearedZoneWaves, CurrentZoneWaveCleared, FoundKeys, ObjectiveChecklist, HintTargetPos, HintTargetLabel, StageDirectorText, MissionText, NextZoneGoal, TeamCredits, ExfilAvailable, ExfilBellPos, ExfilBossHP, ExfilBossMaxHP).
 - **Tag-Driven Map (CollectionService):** Map objects are data models with attributes, not scripts. Managers bind via `CollectionService` handling both added and removed instances.
 - **Economy:** Team-pooled costs for doors and exfil (`Economy.teamCost`, `trySpendPooled`). Payouts and multipliers managed strictly through `EconomyManager`.
 
@@ -57,24 +57,26 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 
 ### Linear Progression Flow (`1 → 2 → 5 → 3 → 4 → 6 → Exfil`)
 
+Progression doors, keys, switches, fuses, and calling Exfil are gated behind clearing the current zone's active wave (`CurrentZoneWaveCleared == true`). Intermission holds up to 75s once cleared so players can complete objectives; remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
+
 1. **Zone 1 (Ferry Pier, Spawn) → Zone 2 (Quay):**
-   - Buy door `Barrier_FerryPier_to_Quay` ($750 team-pooled).
+   - Clear Wave 1 & buy door `Barrier_FerryPier_to_Quay` ($750 team-pooled).
 2. **Zone 2 (Quay) → Zone 5 (Boatyard):**
-   - Collect `Key_Boatyard` ("BOATYARD KEY") from Harbourmaster's Office chart table.
+   - Clear Main Lobby wave, collect `Key_Boatyard` ("BOATYARD KEY") from Harbourmaster's Office chart table.
    - Unlock `Barrier_Quay_to_Boatyard` ($0, requires `Key_Boatyard`).
 3. **Zone 5 (Boatyard) → Zone 3 (Cannery):**
-   - Collect `Key_Cannery` ("BOLT CUTTERS") from Tregarth & Son Boat Shed workbench.
+   - Clear Boatyard wave, collect `Key_Cannery` ("BOLT CUTTERS") from Tregarth & Son Boat Shed workbench.
    - Unlock `Barrier_Quay_to_Cannery` ($0, requires `Key_Cannery`).
 4. **Zone 3 (Cannery) → Zone 4 (Lantern Row):**
-   - Turn on Cannery Dynamo (`PowerSwitch`).
+   - Clear Cannery wave, turn on Cannery Dynamo (`PowerSwitch`).
    - Collect `Key_UpperLobby` ("UPPER LOBBY KEY") from Cannery Foreman's desk.
    - Unlock `Barrier_Quay_to_Row_KipperStairs` ($0, requires Power ON + `Key_UpperLobby`).
 5. **Zone 4 (Lantern Row) → Zone 6 (Beacon Head):**
-   - Collect `Key_Lighthouse` ("LIGHTHOUSE KEY") from Customs House counter.
-   - Unlock `Barrier_Row_to_BeaconHead` ($0, requires `Key_Lighthouse`).
+   - Clear Upper Lobby wave, collect `Key_Lighthouse` ("LIGHTHOUSE KEY") from Customs House counter.
+   - Unlock `Barrier_Row_to_BeaconHead` ($0, requires `Key_Lighthouse`), ascending the `BeaconRoad` stone stairway.
 6. **Endgame / Exfil (Fish Pier):**
-   - Gather 3 Lamp Fuses (`LampFuse` 1-3) → Insert into `FuseSocket`s → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`).
-   - Call Exfil at Fish Pier bell (`ExfilPoint`, $5000 team-pooled). Triggers 90s boss defense against Dockyard Titan + horde. Strict gate: Beacon must be lit.
+   - Clear Beacon Head wave, gather 3 Lamp Fuses (`LampFuse` 1-3) → Insert into `FuseSocket`s → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`), activating the Fish Pier signal beacon.
+   - Ring Fish Pier bell (`ExfilPoint`, $5000 team-pooled) to moor the Pilot Rescue Boat with a 55-stud Extraction Zone ring, top-center timer, Dockyard Titan boss HP bar, and out-of-zone warning/return arrow. Victory upon clearing hostiles inside the Fish Pier zone (or surviving 90s with Titan defeated inside zone).
 
 ### Sealed Shortcuts & Barriers
 5 permanent barricades (`CanCollide = true`, not buyable) enforce the linear sequence:
@@ -122,6 +124,8 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 - Flicker comes from two parts sharing a face plane: offset surface detail by at least 0.05.
 - `L.DAYTIME = true` builds street lamps unlit, and the `daylight` step switches off every light not in `INDOOR_LIGHTS`, so the sun alone casts the outdoor shadows.
 - Smooth terrain renders ~2 studs above its fill: always use `L.terrainBox`. Water only fills empty cells.
+- Gun textures: Roblox stopped serving four of the weapon kit textures (rifle, pistol, SMG, sniper). `node tools/run-luau.mjs tools/weapon-colors.luau` paints those guns gunmetal/walnut and restores any texture that loads again; rerun it after replacing `WeaponModels` or rebuilding wall-buys.
+- If everything turns invisible or grey at once (zombies, guns) and the output shows `HTTP 403` on assets, Studio's Roblox login is broken (it happened once when the account was locked): fix the login, not the code.
 - Not settable over MCP (user runs it in the command bar): `game.Lighting.Technology = Enum.Technology.Future; game.MaterialService.Use2022Materials = true`.
 
 ### Studio connection
@@ -136,10 +140,10 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 
 ## Current Status (2026-11-17)
 
-- **Cleanup:** the retired first map and everything tied to it (its generator, reference image and video, backups, plan file, legacy `workspace.Map` code path) were deleted on 2026-11-17. Still to do once Studio is connected: delete `ServerStorage.MapBackups` in the place.
+- **Cleanup:** the retired first map and everything tied to it (its generator, reference image and video, backups, plan file, legacy `workspace.Map` code path, `ServerStorage.MapBackups`) were deleted on 2026-11-17.
 
-- **Codebase:** All 38 Luau scripts across Shared, Server, and Client are implemented, synced, and pass diagnostic analysis with 0 errors.
-- **Map:** Port Saltmarrow is fully built (`SaltmarrowMap`, ~19.3k instances). All 6 zones, interior furnishings, boats, daylight lighting, 5-stage progression gates, sealed barriers, and objective keys are verified in Studio.
+- **Codebase:** All 38 Luau scripts across Shared, Server, and Client are synced and pass compile & live Studio playtest checks with 0 script errors (wave-clear gating, `[H]`/`[J]` checklist UI, top-center Exfil HUD, and Victory flow verified).
+- **Map:** Port Saltmarrow is built (`SaltmarrowMap`) with `VERIFY OK`, including the cleared `BeaconRoad` stairway corridor (`Y=14..34`) and `TowerEntranceStairs` into `SaltmarrowLight`.
 - **Next Steps:**
   1. Save place file in Studio (`Ctrl+S` on `Place1.rbxl`).
   2. Full co-op playtest walkthrough (Ferry Pier spawn → key collection → Cannery power → Beacon Head ignition → Fish Pier exfil).

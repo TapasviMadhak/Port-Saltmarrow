@@ -410,6 +410,15 @@ function ZombieAI.getAliveCount(): number
 	return n
 end
 
+-- Boosts walk speed on living stragglers so the final zombies cannot be kited indefinitely.
+function ZombieAI.enrageRemaining(minSpeed: number)
+	for _, data in info do
+		if not data.dead and data.humanoid.Parent and data.humanoid.WalkSpeed < minSpeed then
+			data.humanoid.WalkSpeed = minSpeed
+		end
+	end
+end
+
 -- Kills every living zombie (Nuke). Kill events fire with `killer` (may be nil).
 function ZombieAI.killAll(killer: Player?)
 	for model in table.clone(info) do

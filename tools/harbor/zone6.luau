@@ -15,17 +15,18 @@ end
 local GRASS = Color3.fromRGB(84, 102, 76)
 
 -- ===== Ground =====
+workspace.Terrain:FillBlock(CFrame.new(-160, 27, -20), Vector3.new(88, 38, 30), Enum.Material.Air)
 L.pad(street, "HeadlandPad", CFrame.new(-255, 0, -55), Vector2.new(110, 170), HEAD, M.Grass, GRASS, M.Slate)
 L.pad(street, "OverlookPad", CFrame.new(-165, 0, 5), Vector2.new(70, 30), HEAD, M.Grass, GRASS, M.Slate)
-L.ramp(street, "BeaconRoad", V(-120, ROW, -20), V(-200, HEAD, -20), 20, M.Cobblestone, H.stone)
+L.stairs(street, "BeaconRoad", V(-120, ROW, -20), V(-200, HEAD, -20), 20, M.Cobblestone, H.stone, {})
 L.stoneWall(street, V(-121, ROW, -30.6), V(-200, HEAD, -30.6), 3.4)
--- flagged paths: road head -> lighthouse, -> cottage, -> fog station
+-- flagged paths: road head -> lighthouse, -> engine house, -> cottage, -> fog station
 local function path(a: Vector3, b: Vector3, width: number?)
 	local len = (b - a).Magnitude
 	L.box(street, "Path", L.frameAlong(a, b - a) * CFrame.new(len / 2, 0.05, 0), Vector3.new(len, 0.1, width or 6), M.Slate, H.stoneDark, { CanCollide = false })
 end
-path(V(-200, HEAD, -20), V(-232, HEAD, -20), 10)
-path(V(-232, HEAD, -20), V(-256, HEAD, 14))
+path(V(-200, HEAD, -20), V(-252, HEAD, -6), 10)
+path(V(-252, HEAD, -6), V(-256, HEAD, 19), 8)
 path(V(-232, HEAD, -20), V(-236, HEAD, -84))
 path(V(-236, HEAD, -60), V(-286, HEAD, -64))
 -- cliff-edge walls
@@ -96,9 +97,7 @@ do
 	end
 	local door = L.box(light, "TowerDoor", CFrame.lookAt(V(lx + 11.3, HEAD + 8, lz), V(lx + 40, HEAD + 8, lz)), Vector3.new(4.4, 8, 0.8), M.WoodPlanks, H.oxblood)
 	L.box(light, "TowerDoorHood", door.CFrame * CFrame.new(0, 4.6, -0.4), Vector3.new(6, 0.8, 1.6), M.Concrete, H.stone)
-	for i = 0, 3 do
-		L.box(light, "TowerStep", CFrame.new(lx + 13 + i * 1.6, HEAD + 3.5 - i * 1, lz), Vector3.new(1.6, 1, 7), M.Cobblestone, H.stoneDark)
-	end
+	L.stairs(light, "TowerEntranceStairs", V(lx + 22, HEAD, lz), V(lx + 14, HEAD + 4, lz), 8, M.Cobblestone, H.stoneDark)
 	L.board(light, CFrame.lookAt(V(lx + 11.9, HEAD + 14, lz), V(lx + 40, HEAD + 14, lz)), "SALTMARROW LIGHT  1851", 9)
 end
 
@@ -410,7 +409,7 @@ L.box(cairn, "AnchorStock", CFrame.new(-222, HEAD + 12.2, -24), Vector3.new(3.4,
 L.box(cairn, "AnchorArms", CFrame.new(-222, HEAD + 8.4, -24), Vector3.new(3.6, 0.6, 0.6), M.Metal, H.iron)
 L.dinghy(props, CFrame.new(-284, HEAD, -112) * CFrame.Angles(0, 0.7, 0), H.oxblood, true)
 L.pots(props, CFrame.new(-276, HEAD, -118), 4)
-L.barrels(props, CFrame.new(-262, HEAD, 6), 3) -- lamp oil by the engine house
+L.barrels(props, CFrame.new(-294, HEAD, 12), 3) -- lamp oil by the engine house west wall
 L.crates(props, CFrame.new(-258, HEAD, 26), 3, 2.6)
 -- sheep fold in the north-east corner
 for _, seg in { { V(-226, HEAD, -138), V(-226, HEAD, -122) }, { V(-226, HEAD, -122), V(-202, HEAD, -122) } } do

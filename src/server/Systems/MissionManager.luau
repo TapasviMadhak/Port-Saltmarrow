@@ -58,6 +58,7 @@ type ObjectiveKeyEntry = {
 	inst: Instance,
 	keyId: string,
 	label: string,
+	zoneId: string?,
 	saved: SavedNode,
 }
 
@@ -70,9 +71,9 @@ local strongroomDoors: { SavedNode } = {}
 local questPartNodes: { { inst: Instance, partId: string, saved: SavedNode } } = {}
 local weaponBenches: { { inst: Instance, prompt: ProximityPrompt } } = {}
 local objectiveKeyNodes: { ObjectiveKeyEntry } = {}
-local fuseNodes: { { inst: Instance, index: number, saved: SavedNode } } = {}
+local fuseNodes: { { inst: Instance, index: number, zoneId: string?, saved: SavedNode } } = {}
 local socketNodes: { { inst: Instance, saved: SavedNode } } = {}
-local lampSwitches: { { inst: Instance, prompt: ProximityPrompt } } = {}
+local lampSwitches: { { inst: Instance, zoneId: string?, prompt: ProximityPrompt } } = {}
 local beacons: { {
 	lamp: BasePart,
 	glow: PointLight?,
@@ -241,9 +242,12 @@ local function nextDoorCost(targetZone: string, fallbackCost: number): number
 	return best or fallbackCost
 end
 
-local function computeObjectiveState(leaving: Player?): (string, string, string)
+local function computeObjectiveState(leaving: Player?): (string, string, string, string, Vector3, string)
 	local pc = activePlayerCount(leaving)
 	local phase = GameState.get("Phase")
+	local rem = WaveManager.getRemainingCount()
+	local waveActive = WaveManager.isWaveActive()
+
 	if phase == "Exfil" then
 		local currentStage = GameState.get("StageDirectorText")
 		local stageText = if currentStage
@@ -254,46 +258,152 @@ local function computeObjectiveState(leaving: Player?): (string, string, string)
 		local missionText = if typeof(currentMission) == "string" and currentMission ~= ""
 			then currentMission
 			else "EVACUATE: Defeat the Dockyard Titan & clear the Fish Pier!"
-		return stageText, missionText, "Exfil"
+		local bossHP = (GameState.get("ExfilBossHP") :: number?) or 0
+		local bossMax = (GameState.get("ExfilBossMaxHP") :: number?) or 0
+		local bossDefeated = bossMax > 0 and bossHP <= 0
+		local checklist = table.concat({
+			"FINAL STAGE · HOLD FISH PIER",
+			(if bossDefeated then "1" else "0") .. ":Defeat the Dockyard Titan",
+			(if rem == 0 then "1" else "0") .. string.format(":Clear Exfil Horde (%d left)", rem),
+			"0:Stay in Fish Pier Extraction Zone!",
+		}, "|")
+		local bellPos = (GameState.get("ExfilBellPos") :: Vector3?) or Vector3.new(-36, 9, 155)
+		return stageText, missionText, "Exfil", checklist, bellPos, "Fish Pier Extraction Zone (Stay Near Bell!)"
 	elseif phase == "Victory" then
-		return "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!", "EVACUATION COMPLETE!", "Exfil"
+		return "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!",
+			"EVACUATION COMPLETE!",
+			"Exfil",
+			"FINAL STAGE · ESCAPED|1:Lighthouse Lit|1:Dockyard Titan Defeated|1:Escaped Port Saltmarrow",
+			Vector3.new(-36, 9, 155),
+			"Escaped Port Saltmarrow!"
 	elseif phase == "GameOver" then
-		return "MATCH OVER: Resetting Port Saltmarrow...", "Match Over — Resetting Port Saltmarrow...", ""
+		return "MATCH OVER: Resetting Port Saltmarrow...",
+			"Match Over — Resetting Port Saltmarrow...",
+			"",
+			"MATCH OVER|0:Resetting Port Saltmarrow...",
+			Vector3.new(150, 8, 100),
+			"Match Resetting"
 	end
 
 	if Exfil.isAvailable(beaconLit) then
 		local exCost = Economy.teamCost(Exfil.Cost, pc)
+		local bellPos = (GameState.get("ExfilBellPos") :: Vector3?) or Vector3.new(-36, 9, 155)
+		local checklist = table.concat({
+			"FINAL STAGE · EVACUATION",
+			"1:Saltmarrow Lighthouse Ignited",
+			"1:Return to Fish Pier (Main Lobby)",
+			string.format("0:Ring Rescue Bell ($%d Team)", exCost),
+		}, "|")
 		return string.format("FINAL OBJECTIVE: Lighthouse Lit! Ring the Pilot Boat Bell on Fish Pier ($%d Team)!", exCost),
 			"Exfil Ready: Return to the Fish Pier [Main Lobby] & ring the Rescue Bell to Escape!",
-			"Exfil"
+			"Exfil",
+			checklist,
+			bellPos,
+			"Pilot Boat Signal Bell — South End of Fish Pier"
 	end
 
 	if not MapService.isZoneUnlocked("2") then
 		local c = Economy.teamCost(nextDoorCost("2", 750), pc)
+		local z1Cleared = WaveManager.isZoneWaveCleared("1") and not waveActive
+		local checklist = table.concat({
+			"STAGE 1/6 · FERRY PIER",
+			(if z1Cleared then "1" else "0")
+				.. ":Clear Wave 1 on Ferry Pier"
+				.. (if waveActive then string.format(" (%d left)", rem) else ""),
+			(if z1Cleared then "0" else "-1") .. string.format(":Unlock Main Lobby Gate ($%d Team)", c),
+		}, "|")
 		return "OBJECTIVE 1/6: Clear the Ferry Pier & unlock the Main Lobby Gate ($" .. tostring(c) .. " Team)",
 			"Spawn [Zone 1]: Fight off the wave & open the Pier-Head Gate to the Main Lobby",
-			"2"
+			"2",
+			checklist,
+			Vector3.new(150, 6.5, 80),
+			"Main Lobby Gate (North end of Ferry Pier)"
 	elseif not MapService.isZoneUnlocked("5") then
-		if not MapService.hasKey("Key_Boatyard") then
+		local z2Cleared = WaveManager.isZoneWaveCleared("2") and not waveActive
+		local hasBoatKey = MapService.hasKey("Key_Boatyard")
+		local checklist = table.concat({
+			"STAGE 2/6 · MAIN LOBBY",
+			(if z2Cleared then "1" else "0")
+				.. ":Clear Main Lobby Wave"
+				.. (if waveActive and not z2Cleared then string.format(" (%d left)", rem) else ""),
+			(if hasBoatKey then "1" elseif z2Cleared then "0" else "-1") .. ":Find Boatyard Key (Harbourmaster)",
+			(if hasBoatKey and z2Cleared then "0" else "-1") .. ":Unlock Boat Builders Gate (East Quay)",
+		}, "|")
+		local hintPos = if not hasBoatKey then Vector3.new(163.5, 7.7, 16.2) else Vector3.new(200, 6.5, 50)
+		local hintLabel = if not hasBoatKey
+			then "Boatyard Key — Harbourmaster's Office Chart Table"
+			else "Boat Builders Gate — East End of The Quay"
+		if not hasBoatKey then
 			return "OBJECTIVE 2/6: Clear the Main Lobby & find the Boatyard Key (Harbourmaster's Office)",
 				"Main Lobby [Zone 2]: Search the Chart Table inside the Harbourmaster's Office",
-				"Key_Boatyard"
+				"Key_Boatyard",
+				checklist,
+				hintPos,
+				hintLabel
 		end
 		return "OBJECTIVE 2/6: Boatyard Key found! Unlock the Boat Builders Gate (East Quay)",
 			"Key Ready: Take the Boatyard Key to the East Quay Gate -> Boat Builders [Zone 5]",
-			"5"
+			"5",
+			checklist,
+			hintPos,
+			hintLabel
 	elseif not MapService.isZoneUnlocked("3") then
-		if not MapService.hasKey("Key_Cannery") then
+		local z5Cleared = WaveManager.isZoneWaveCleared("5") and not waveActive
+		local hasCanKey = MapService.hasKey("Key_Cannery")
+		local checklist = table.concat({
+			"STAGE 3/6 · BOAT BUILDERS",
+			(if z5Cleared then "1" else "0")
+				.. ":Clear Boat Builders Wave"
+				.. (if waveActive and not z5Cleared then string.format(" (%d left)", rem) else ""),
+			(if hasCanKey then "1" elseif z5Cleared then "0" else "-1") .. ":Find Bolt Cutters (Boat Shed)",
+			(if hasCanKey and z5Cleared then "0" else "-1") .. ":Unlock Canning Co. Gate (West Quay)",
+		}, "|")
+		local hintPos = if not hasCanKey then Vector3.new(289.8, 7.8, -25) else Vector3.new(-118, 6.5, 50)
+		local hintLabel = if not hasCanKey
+			then "Heavy Bolt Cutters — Tregarth Boat Shed Workbench"
+			else "Canning Co. Gate — West End of The Quay"
+		if not hasCanKey then
 			return "OBJECTIVE 3/6: Clear Boat Builders & find the Heavy Bolt Cutters (Boat Shed)",
 				"Boat Builders [Zone 5]: Search the east workbench inside Tregarth & Son Boat Shed",
-				"Key_Cannery"
+				"Key_Cannery",
+				checklist,
+				hintPos,
+				hintLabel
 		end
 		return "OBJECTIVE 3/6: Bolt Cutters found! Break the Canning Co. Gate chain (West Quay)",
 			"Tool Ready: Head to the West Quay Gate & break the padlock into Canning Co. [Zone 3]",
-			"3"
+			"3",
+			checklist,
+			hintPos,
+			hintLabel
 	elseif not MapService.isZoneUnlocked("4") then
+		local z3Cleared = WaveManager.isZoneWaveCleared("3") and not waveActive
 		local powerOn = MapService.isPowerOn()
 		local hasUpperKey = MapService.hasKey("Key_UpperLobby")
+		local checklist = table.concat({
+			"STAGE 4/6 · CANNING CO.",
+			(if z3Cleared then "1" else "0")
+				.. ":Clear Canning Co. Wave"
+				.. (if waveActive and not z3Cleared then string.format(" (%d left)", rem) else ""),
+			(if powerOn then "1" elseif z3Cleared then "0" else "-1") .. ":Flip Main Dynamo Power Switch",
+			(if hasUpperKey then "1" elseif z3Cleared then "0" else "-1") .. ":Find Upper Lobby Key (Foreman's Desk)",
+			(if fuseFound[1] then "1" elseif z3Cleared then "0" else "-1") .. ":Grab Lighthouse Fuse #1 (Conveyor)",
+			(if powerOn and hasUpperKey and z3Cleared then "0" else "-1") .. ":Unlock Kipper Stairs Gate (Upper Lobby)",
+		}, "|")
+		local hintPos, hintLabel
+		if not powerOn then
+			hintPos = Vector3.new(-156, 9.4, 120.2)
+			hintLabel = "Main Dynamo Switch — Canning Co. Generator Room"
+		elseif not hasUpperKey then
+			hintPos = Vector3.new(-151, 7.4, 98.2)
+			hintLabel = "Upper Lobby Key — Cannery Foreman's Desk"
+		elseif not fuseFound[1] then
+			hintPos = Vector3.new(-172, 7.8, 99)
+			hintLabel = "Lighthouse Fuse #1 — Canning Co. East Conveyor"
+		else
+			hintPos = Vector3.new(-9, 16, 7.6)
+			hintLabel = "Kipper Stairs Gate — Next to Fish Market"
+		end
 		local missionText = string.format(
 			"Canning Co. [Zone 3]: Dynamo [%s] | Upper Key [%s] | Fuse #1 [%s]",
 			if powerOn then "ON" else "OFF",
@@ -305,24 +415,81 @@ local function computeObjectiveState(leaving: Player?): (string, string, string)
 				then "OBJECTIVE 4/6: Turn on the Main Dynamo & find the Upper Lobby Key in Canning Co."
 				elseif powerOn then "OBJECTIVE 4/6: Power ON! Find the Upper Lobby Key on the Foreman's Desk in Canning Co."
 				else "OBJECTIVE 4/6: Upper Lobby Key found! Flip the Main Dynamo Switch in Canning Co."
-			return stageText, missionText, if not powerOn then "Power" else "Key_UpperLobby"
+			return stageText, missionText, if not powerOn then "Power" else "Key_UpperLobby", checklist, hintPos, hintLabel
 		end
 		return "OBJECTIVE 4/6: Power & Key ready! Unlock Kipper Stairs Gate to the Upper Lobby",
 			"Gate Ready: Climb Kipper Stairs (next to Fish Market) to open the Upper Lobby [Zone 4]",
-			"4"
+			"4",
+			checklist,
+			hintPos,
+			hintLabel
 	elseif not MapService.isZoneUnlocked("6") then
-		if not MapService.hasKey("Key_Lighthouse") then
+		local z4Cleared = WaveManager.isZoneWaveCleared("4") and not waveActive
+		local hasLightKey = MapService.hasKey("Key_Lighthouse")
+		local checklist = table.concat({
+			"STAGE 5/6 · UPPER LOBBY",
+			(if z4Cleared then "1" else "0")
+				.. ":Clear Upper Lobby Wave"
+				.. (if waveActive and not z4Cleared then string.format(" (%d left)", rem) else ""),
+			(if hasLightKey then "1" elseif z4Cleared then "0" else "-1") .. ":Find Lighthouse Key (Customs House)",
+			(if fuseFound[2] then "1" elseif z4Cleared then "0" else "-1") .. ":Grab Lighthouse Fuse #2 (Clock Tower)",
+			(if hasLightKey and z4Cleared then "0" else "-1") .. ":Unlock Beacon Road Gate (To Lighthouse)",
+		}, "|")
+		local hintPos, hintLabel
+		if not hasLightKey then
+			hintPos = Vector3.new(155, 18.5, -58)
+			hintLabel = "Lighthouse Key — Customs House Long Counter"
+		elseif not fuseFound[2] then
+			hintPos = Vector3.new(80.9, 19.6, -58)
+			hintLabel = "Lighthouse Fuse #2 — Clock Square Base Niche"
+		else
+			hintPos = Vector3.new(-126, 17, -20)
+			hintLabel = "Beacon Road Gate — West End of Lantern Row"
+		end
+		if not hasLightKey then
 			return "OBJECTIVE 5/6: Clear the Upper Lobby & find the Lighthouse Key (Customs House)",
 				string.format(
 					"Upper Lobby [Zone 4]: Key at Customs House Counter | Fuse #2 at Clock Tower [%s]",
 					if fuseFound[2] then "FOUND" else "Grab on way"
 				),
-				"Key_Lighthouse"
+				"Key_Lighthouse",
+				checklist,
+				hintPos,
+				hintLabel
 		end
 		return "OBJECTIVE 5/6: Lighthouse Key found! Open the Beacon Road Gate (West Upper Lobby)",
 			"Key Ready: Head to the west end of the Upper Lobby & unlock Beacon Road -> Lighthouse",
-			"6"
+			"6",
+			checklist,
+			hintPos,
+			hintLabel
 	else
+		local z6Cleared = WaveManager.isZoneWaveCleared("6") and not waveActive
+		local checklist = table.concat({
+			"STAGE 6/6 · BEACON HEAD",
+			(if z6Cleared then "1" else "0")
+				.. ":Clear Lighthouse Headland Wave"
+				.. (if waveActive and not z6Cleared then string.format(" (%d left)", rem) else ""),
+			(if fusesPickedUp >= 3 then "1" elseif z6Cleared then "0" else "-1")
+				.. string.format(":Collect 3 Lighthouse Fuses (%d/3)", fusesPickedUp),
+			(if fusesInserted >= 3 then "1" elseif fusesPickedUp >= 3 then "0" else "-1")
+				.. string.format(":Insert Fuses in Engine House (%d/3)", fusesInserted),
+			(if fusesInserted >= 3 and z6Cleared then "0" else "-1") .. ":Flip Lighthouse Switch (Engine House)",
+		}, "|")
+		local hintPos, hintLabel
+		if not fuseFound[3] then
+			hintPos = Vector3.new(-246.4, 38.4, -89)
+			hintLabel = "Lighthouse Fuse #3 — Keeper's Cottage Desk"
+		elseif not fuseFound[1] then
+			hintPos = Vector3.new(-172, 7.8, 99)
+			hintLabel = "Lighthouse Fuse #1 — Canning Co. East Conveyor"
+		elseif not fuseFound[2] then
+			hintPos = Vector3.new(80.9, 19.6, -58)
+			hintLabel = "Lighthouse Fuse #2 — Clock Square Base Niche"
+		else
+			hintPos = Vector3.new(-270, 40, 11.3)
+			hintLabel = "Fuse Board & Lighthouse Switch — Lamp Engine House"
+		end
 		local stageText = if fusesInserted < 3 and fusesPickedUp < 3
 			then string.format(
 				"OBJECTIVE 6/6: Find all 3 Lighthouse Fuses (%d/3) & socket them in the Engine House (%d/3)",
@@ -340,21 +507,56 @@ local function computeObjectiveState(leaving: Player?): (string, string, string)
 			if fuseFound[2] then "OK" else "Missing",
 			if fuseFound[3] then "OK" else "Missing"
 		)
-		return stageText, missionText, "6"
+		return stageText, missionText, "6", checklist, hintPos, hintLabel
+	end
+end
+
+local function refreshMissionPrompts()
+	local waveActive = WaveManager.isWaveActive()
+	local rem = WaveManager.getRemainingCount()
+	for _, entry in objectiveKeyNodes do
+		if entry.inst.Parent and not MapService.hasKey(entry.keyId) then
+			local busy = waveActive or not WaveManager.isZoneWaveCleared(entry.zoneId)
+			entry.saved.prompt.ActionText = if busy
+				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Zone Wave First")
+				else "Pick Up Key / Tool"
+		end
+	end
+	for _, entry in fuseNodes do
+		if entry.inst.Parent and not fuseFound[entry.index] and not beaconLit then
+			local busy = waveActive or not WaveManager.isZoneWaveCleared(entry.zoneId)
+			entry.saved.prompt.ActionText = if busy
+				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Zone Wave First")
+				else "Pick Up Fuse"
+		end
+	end
+	for _, sw in lampSwitches do
+		if sw.inst.Parent and not beaconLit then
+			local busy = waveActive or not WaveManager.isZoneWaveCleared(sw.zoneId)
+			sw.prompt.ActionText = if busy
+				then (if waveActive then string.format("Clear Wave First (%d Left)", rem) else "Clear Lighthouse Wave First")
+				else "Ignite Saltmarrow Light"
+		end
 	end
 end
 
 function MissionManager.updateStageDirector(leaving: Player?)
-	local stageText, _, nextGoal = computeObjectiveState(leaving)
+	local stageText, _, nextGoal, checklist, hintPos, hintLabel = computeObjectiveState(leaving)
 	GameState.set("StageDirectorText", stageText)
 	GameState.set("NextZoneGoal", nextGoal)
+	GameState.set("ObjectiveChecklist", checklist)
+	GameState.set("HintTargetPos", hintPos)
+	GameState.set("HintTargetLabel", hintLabel)
 end
 
 local function updateMissionText()
+	local _, missionText, _, checklist, hintPos, hintLabel = computeObjectiveState(nil)
+	GameState.set("ObjectiveChecklist", checklist)
+	GameState.set("HintTargetPos", hintPos)
+	GameState.set("HintTargetLabel", hintLabel)
 	if GameState.get("Phase") == "Exfil" then
 		return
 	end
-	local _, missionText = computeObjectiveState(nil)
 	GameState.set("MissionText", missionText)
 end
 MissionManager.updateMissionText = updateMissionText
@@ -362,6 +564,7 @@ MissionManager.updateMissionText = updateMissionText
 local function refreshObjectives(leaving: Player?)
 	updateMissionText()
 	MissionManager.updateStageDirector(leaving)
+	refreshMissionPrompts()
 end
 
 local function generateCode()
@@ -613,11 +816,12 @@ local function setupObjectiveKey(inst: Instance)
 	local label = if typeof(labelAttr) == "string" and labelAttr ~= ""
 		then labelAttr
 		else MapService.getKeyDisplayName(keyId)
+	local zoneId = MapService.getZone(inst)
 
 	local prompt = createPrompt(host, "ObjectiveKeyPrompt", label, "Pick Up Key / Tool", 0.35, 9)
 	prompts[inst] = prompt
 	local saved = captureSavedNode(inst, prompt)
-	table.insert(objectiveKeyNodes, { inst = inst, keyId = keyId, label = label, saved = saved })
+	table.insert(objectiveKeyNodes, { inst = inst, keyId = keyId, label = label, zoneId = zoneId, saved = saved })
 	if MapService.hasKey(keyId) then
 		hideSavedNode(saved)
 	end
@@ -627,6 +831,15 @@ local function setupObjectiveKey(inst: Instance)
 			return
 		end
 		if not MapService.isInstanceActive(inst) then
+			return
+		end
+		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(
+				player,
+				"Notify",
+				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
+				"Error"
+			)
 			return
 		end
 		if MapService.hasKey(keyId) then
@@ -656,10 +869,11 @@ local function setupLampFuse(inst: Instance)
 	end
 	local idxAttr = inst:GetAttribute("Index")
 	local idx = if typeof(idxAttr) == "number" then idxAttr else 1
+	local zoneId = MapService.getZone(inst)
 	local prompt = createPrompt(host, "LampFusePrompt", `Lighthouse Fuse #{idx}`, "Pick Up Fuse", 0.3, 8)
 	prompts[inst] = prompt
 	local saved = captureSavedNode(inst, prompt)
-	table.insert(fuseNodes, { inst = inst, index = idx, saved = saved })
+	table.insert(fuseNodes, { inst = inst, index = idx, zoneId = zoneId, saved = saved })
 	if fuseFound[idx] or beaconLit then
 		hideSavedNode(saved)
 	end
@@ -669,6 +883,15 @@ local function setupLampFuse(inst: Instance)
 			return
 		end
 		if not MapService.isInstanceActive(inst) or fuseFound[idx] then
+			return
+		end
+		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(
+				player,
+				"Notify",
+				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
+				"Error"
+			)
 			return
 		end
 		fuseFound[idx] = true
@@ -715,12 +938,22 @@ local function setupLampSwitch(inst: Instance)
 	if not host then
 		return
 	end
+	local zoneId = MapService.getZone(inst)
 	local prompt = createPrompt(host, "LampSwitchPrompt", "Lighthouse Switch", "Ignite Saltmarrow Light", 0.6, 8)
 	prompts[inst] = prompt
-	table.insert(lampSwitches, { inst = inst, prompt = prompt })
+	table.insert(lampSwitches, { inst = inst, zoneId = zoneId, prompt = prompt })
 
 	prompt.Triggered:Connect(function(player)
 		if not PlayerStateManager.isTargetable(player) or beaconLit then
+			return
+		end
+		if WaveManager.isWaveActive() or not WaveManager.isZoneWaveCleared(zoneId) then
+			Net.fire(
+				player,
+				"Notify",
+				string.format("Clear all zombies in the current wave first! (%d hostiles left)", WaveManager.getRemainingCount()),
+				"Error"
+			)
 			return
 		end
 		if not MapService.isPowerOn() then
@@ -901,6 +1134,15 @@ function MissionManager.init()
 		refreshObjectives()
 	end)
 	WaveManager.RoundStarted:Connect(function()
+		refreshObjectives()
+	end)
+	WaveManager.RoundEnded:Connect(function()
+		refreshObjectives()
+	end)
+	WaveManager.ZoneWaveCleared:Connect(function()
+		refreshObjectives()
+	end)
+	WaveManager.RemainingChanged:Connect(function()
 		refreshObjectives()
 	end)
 	WaveManager.MatchEnded:Connect(function()

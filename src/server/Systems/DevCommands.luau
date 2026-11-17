@@ -148,6 +148,7 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		for zone in zones do
 			MapService.unlockZone(zone)
 		end
+		WaveManager.markAllZoneWavesCleared()
 		InteractionManager.openAllDoors()
 		return "power on + all zones, keys & barriers unlocked"
 	end,
@@ -169,6 +170,7 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		return `spawned drop {dropType}`
 	end,
 	quest = function(player, args)
+		WaveManager.markAllZoneWavesCleared()
 		return MissionManager.completeStep(args[1] or "all", player)
 	end,
 	exfil = function(player)

@@ -29,12 +29,187 @@ local lamps: { { part: BasePart, baseTransparency: number } } = {}
 local primaryBell: { inst: Instance, pos: Vector3 }? = nil
 
 local exfilActive = false
+local readyToBoard = false
 local runToken = 0
 local exfilZombies: { [Model]: boolean } = {}
 local exfilAlive = 0
 local toSpawnExfil = 0
 local exfilBossSpawned = false
 local bossModel: Model? = nil
+local exfilBeaconModel: Model? = nil
+local exfilVisualsModel: Model? = nil
+
+local function destroyVisuals()
+	if exfilBeaconModel then
+		exfilBeaconModel:Destroy()
+		exfilBeaconModel = nil
+	end
+	if exfilVisualsModel then
+		exfilVisualsModel:Destroy()
+		exfilVisualsModel = nil
+	end
+end
+
+local function destroyBeacon()
+	if exfilBeaconModel then
+		exfilBeaconModel:Destroy()
+		exfilBeaconModel = nil
+	end
+end
+
+local function makeVisualPart(parent: Instance, name: string, cf: CFrame, size: Vector3, mat: Enum.Material, color: Color3, extra: { [string]: any }?): BasePart
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CFrame = cf
+	p.Size = size
+	p.Material = mat
+	p.Color = color
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if extra then
+		for k, v in extra do
+			(p :: any)[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+
+local function ensureExfilBeacon()
+	if not EscapeManager.isAvailable() or exfilActive then
+		destroyBeacon()
+		return
+	end
+	if exfilBeaconModel and exfilBeaconModel.Parent then
+		return
+	end
+	local bellPos = if primaryBell then primaryBell.pos else Vector3.new(-36, 9, 155)
+	GameState.set("ExfilBellPos", bellPos)
+
+	local m = Instance.new("Model")
+	m.Name = "ExfilSignalBeacon"
+	local col = makeVisualPart(
+		m,
+		"Beam",
+		CFrame.new(bellPos.X, 4 + 32.5, bellPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Vector3.new(65, 2.2, 2.2),
+		Enum.Material.Neon,
+		Color3.fromRGB(76, 212, 138),
+		{ Shape = Enum.PartType.Cylinder, Transparency = 0.55 }
+	)
+	local bbg = Instance.new("BillboardGui")
+	bbg.Name = "BeaconTag"
+	bbg.Size = UDim2.fromOffset(140, 32)
+	bbg.StudsOffset = Vector3.new(0, 26, 0)
+	bbg.AlwaysOnTop = true
+	bbg.MaxDistance = 650
+	bbg.Parent = col
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromRGB(11, 22, 18)
+	lbl.BackgroundTransparency = 0.2
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextSize = 13
+	lbl.TextColor3 = Color3.fromRGB(108, 240, 170)
+	lbl.Text = "⚓ EXFIL BELL"
+	lbl.Parent = bbg
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = lbl
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(76, 212, 138)
+	stroke.Thickness = 1.5
+	stroke.Parent = lbl
+
+	m.Parent = workspace
+	exfilBeaconModel = m
+end
+
+local function buildExfilVisuals(bellPos: Vector3)
+	destroyVisuals()
+	local m = Instance.new("Model")
+	m.Name = "ExfilVisuals"
+
+	-- 24-segment Extraction Zone Perimeter Ring (radius = Exfil.ClearRadius = 55)
+	local ringY = 4.25
+	local segCount = 24
+	local radius = Exfil.ClearRadius
+	for i = 1, segCount do
+		local angle = (i / segCount) * math.pi * 2
+		local nextAngle = ((i + 0.65) / segCount) * math.pi * 2
+		local p1 = Vector3.new(bellPos.X + math.cos(angle) * radius, ringY, bellPos.Z + math.sin(angle) * radius)
+		local p2 = Vector3.new(bellPos.X + math.cos(nextAngle) * radius, ringY, bellPos.Z + math.sin(nextAngle) * radius)
+		local mid = (p1 + p2) * 0.5
+		makeVisualPart(
+			m,
+			"ZoneRing_" .. i,
+			CFrame.lookAt(mid, p2),
+			Vector3.new(0.8, 0.25, (p2 - p1).Magnitude),
+			Enum.Material.Neon,
+			if i % 2 == 0 then Color3.fromRGB(76, 212, 138) else Color3.fromRGB(224, 178, 88),
+			{ Transparency = 0.25 }
+		)
+	end
+
+	-- 4 signal flares at the Fish Pier deck perimeter
+	for idx, pos in {
+		Vector3.new(-49, 4, 158),
+		Vector3.new(-23, 4, 158),
+		Vector3.new(-49, 4, 102),
+		Vector3.new(-23, 4, 102),
+	} do
+		makeVisualPart(m, "FlareBase_" .. idx, CFrame.new(pos + Vector3.new(0, 0.4, 0)), Vector3.new(1.1, 0.8, 1.1), Enum.Material.Metal, Color3.fromRGB(46, 48, 52), { CanCollide = true })
+		local tip = makeVisualPart(m, "FlareTip_" .. idx, CFrame.new(pos + Vector3.new(0, 1.1, 0)), Vector3.new(0.65, 0.65, 0.65), Enum.Material.Neon, Color3.fromRGB(90, 245, 160))
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(90, 245, 160)
+		pl.Brightness = 2
+		pl.Range = 20
+		pl.Parent = tip
+	end
+
+	-- Pilot Rescue Boat moored off the end of the Fish Pier + boarding gangplank
+	local boatWaterline = Vector3.new(bellPos.X, 0, bellPos.Z + 18)
+	local boatCf = CFrame.lookAt(boatWaterline, boatWaterline + Vector3.new(30, 0, 0))
+	local boat = Instance.new("Model")
+	boat.Name = "PilotBoat_Rescue"
+	boat.Parent = m
+
+	makeVisualPart(boat, "Hull", boatCf * CFrame.new(0, 1.0, 0), Vector3.new(12, 5.4, 34), Enum.Material.WoodPlanks, Color3.fromRGB(58, 72, 86), { CanCollide = true })
+	makeVisualPart(boat, "BootStripe", boatCf * CFrame.new(0, 0.2, 0), Vector3.new(12.2, 0.7, 34.2), Enum.Material.WoodPlanks, Color3.fromRGB(142, 62, 54))
+	makeVisualPart(boat, "Deck", boatCf * CFrame.new(0, 3.8, 0), Vector3.new(11.2, 0.4, 33.2), Enum.Material.WoodPlanks, Color3.fromRGB(116, 98, 78), { CanCollide = true })
+	makeVisualPart(boat, "Wheelhouse", boatCf * CFrame.new(0, 6.8, 3), Vector3.new(7.4, 5.6, 9), Enum.Material.WoodPlanks, Color3.fromRGB(214, 212, 204), { CanCollide = true })
+	makeVisualPart(boat, "WheelhouseRoof", boatCf * CFrame.new(0, 9.8, 3), Vector3.new(8.2, 0.4, 10.2), Enum.Material.WoodPlanks, Color3.fromRGB(42, 38, 36))
+	local win = makeVisualPart(boat, "CabinGlass", boatCf * CFrame.new(0, 7.6, 3), Vector3.new(7.5, 1.8, 7.6), Enum.Material.Neon, Color3.fromRGB(255, 214, 152), { Transparency = 0.2 })
+	local cabinLight = Instance.new("PointLight")
+	cabinLight.Color = Color3.fromRGB(255, 214, 152)
+	cabinLight.Brightness = 2
+	cabinLight.Range = 36
+	cabinLight.Parent = win
+
+	makeVisualPart(boat, "RescueMast", boatCf * CFrame.new(0, 14, -7), Vector3.new(0.6, 12, 0.6), Enum.Material.WoodPlanks, Color3.fromRGB(128, 116, 100))
+	makeVisualPart(boat, "NavGreen", boatCf * CFrame.new(-3.8, 10.2, 0), Vector3.new(0.8, 0.8, 0.8), Enum.Material.Neon, Color3.fromRGB(80, 255, 130))
+	makeVisualPart(boat, "NavRed", boatCf * CFrame.new(3.8, 10.2, 0), Vector3.new(0.8, 0.8, 0.8), Enum.Material.Neon, Color3.fromRGB(255, 80, 80))
+
+	local plankStart = Vector3.new(bellPos.X, 4.1, 159.5)
+	local plankEnd = Vector3.new(bellPos.X, 4.0, bellPos.Z + 12.2)
+	makeVisualPart(
+		m,
+		"BoardingGangplank",
+		CFrame.lookAt((plankStart + plankEnd) * 0.5, plankEnd),
+		Vector3.new(5.5, 0.4, (plankEnd - plankStart).Magnitude + 1.5),
+		Enum.Material.WoodPlanks,
+		Color3.fromRGB(128, 106, 82),
+		{ CanCollide = true }
+	)
+
+	m.Parent = workspace
+	exfilVisualsModel = m
+end
 
 local function activePlayerCount(leaving: Player?): number
 	local count = 0
@@ -77,7 +252,13 @@ function EscapeManager.isAvailable(): boolean
 end
 
 local function updateAvailability()
-	GameState.set("ExfilAvailable", EscapeManager.isAvailable())
+	local available = EscapeManager.isAvailable()
+	GameState.set("ExfilAvailable", available)
+	if available and not exfilActive then
+		ensureExfilBeacon()
+	elseif not available then
+		destroyBeacon()
+	end
 	MissionManager.updateStageDirector()
 end
 
@@ -91,20 +272,27 @@ local function pickSpawnNear(targetPos: Vector3): BasePart?
 			end
 		end
 	end
+	local quayNear: { { part: BasePart, dist: number } } = {}
 	local scored: { { part: BasePart, dist: number } } = {}
 	for _, pt in points do
 		if pt:IsA("BasePart") then
-			table.insert(scored, { part = pt, dist = (pt.Position - targetPos).Magnitude })
+			local dist = (pt.Position - targetPos).Magnitude
+			local entry = { part = pt, dist = dist }
+			table.insert(scored, entry)
+			if MapService.getZone(pt) == "2" and dist <= 120 then
+				table.insert(quayNear, entry)
+			end
 		end
 	end
-	if #scored == 0 then
+	local candidates = if #quayNear > 0 then quayNear else scored
+	if #candidates == 0 then
 		return nil
 	end
-	table.sort(scored, function(a, b)
+	table.sort(candidates, function(a, b)
 		return a.dist < b.dist
 	end)
-	local pool = math.min(5, #scored)
-	return scored[math.random(1, pool)].part
+	local pool = math.min(4, #candidates)
+	return candidates[math.random(1, pool)].part
 end
 
 local function playerNearBell(bellPos: Vector3): boolean
@@ -119,11 +307,48 @@ local function playerNearBell(bellPos: Vector3): boolean
 	return false
 end
 
+local function finishVictory(msg: string?)
+	if not exfilActive then
+		return
+	end
+	exfilActive = false
+	readyToBoard = false
+	runToken += 1
+	for _, prompt in prompts do
+		prompt.Enabled = false
+	end
+	ZombieAI.clear()
+	destroyVisuals()
+	GameState.set("ZombiesRemaining", 0)
+	GameState.set("ExfilBossHP", 0)
+	GameState.set("ExfilBossMaxHP", 0)
+	GameState.set("MissionText", "EVACUATION COMPLETE!")
+	GameState.set("StageDirectorText", "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!")
+	Net.fireAll("Notify", msg or "EVACUATION COMPLETE — You escaped Port Saltmarrow!", "Round")
+	WaveManager.endMatch("Victory")
+end
+
+local function finishFailure(reason: string)
+	if not exfilActive then
+		return
+	end
+	exfilActive = false
+	readyToBoard = false
+	runToken += 1
+	ZombieAI.clear()
+	destroyVisuals()
+	GameState.set("ExfilBossHP", 0)
+	GameState.set("ExfilBossMaxHP", 0)
+	Net.fireAll("Notify", reason, "Error")
+	WaveManager.endMatch("GameOver")
+end
+
 local function startExfil(bellPos: Vector3)
 	if exfilActive then
 		return
 	end
 	exfilActive = true
+	readyToBoard = false
 	runToken += 1
 	local token = runToken
 	table.clear(exfilZombies)
@@ -143,28 +368,36 @@ local function startExfil(bellPos: Vector3)
 	bossModel = nil
 	toSpawnExfil = Exfil.HordeSize
 	local clearedAnnounced = false
+	local lastAwayWarning = 0
+
+	GameState.set("ExfilBellPos", bellPos)
+	GameState.set("ExfilBossHP", 0)
+	GameState.set("ExfilBossMaxHP", 0)
+	buildExfilVisuals(bellPos)
 
 	GameState.set("Phase", "Exfil")
 	GameState.set("ExfilEndsAt", endsAt)
-	GameState.set("MissionText", "EVACUATE: Defeat the Dockyard Titan & clear the Fish Pier!")
+	GameState.set("MissionText", "EVACUATE: Defeat the Dockyard Titan & hold the Fish Pier!")
 	publishExfilRemaining()
 	MissionManager.updateStageDirector()
-	Net.fireAll("Notify", "PILOT BOAT SIGNALED! Defeat the Dockyard Titan & clear the Fish Pier!", "Round")
+	Net.fireAll("Notify", "PILOT BOAT SIGNALED! Defeat the Dockyard Titan & hold the Fish Pier!", "Round")
 
 	task.spawn(function()
 		while exfilActive and runToken == token do
 			if PlayerStateManager.allDown() then
-				exfilActive = false
-				WaveManager.endMatch("GameOver")
+				finishFailure("Crew lost on the Fish Pier!")
 				return
 			end
 
 			local serverNow = workspace:GetServerTimeNow()
 			if serverNow >= endsAt then
-				exfilActive = false
-				ZombieAI.clear()
-				Net.fireAll("Notify", "Evacuation failed — the Pilot Boat departed without you!", "Error")
-				WaveManager.endMatch("GameOver")
+				if exfilBossSpawned and bossModel == nil and playerNearBell(bellPos) then
+					finishVictory("PILOT BOAT DEPARTING — Crew extracted from the Fish Pier!")
+				elseif bossModel ~= nil or not exfilBossSpawned then
+					finishFailure("Evacuation failed — the Dockyard Titan was not defeated in time!")
+				else
+					finishFailure("Evacuation failed — you were too far from the Fish Pier when the Pilot Boat departed!")
+				end
 				return
 			end
 
@@ -177,7 +410,18 @@ local function startExfil(bellPos: Vector3)
 						bossModel = boss
 						exfilZombies[boss] = true
 						exfilAlive += 1
+						local hum = boss:FindFirstChildOfClass("Humanoid")
+						if hum then
+							GameState.set("ExfilBossMaxHP", hum.MaxHealth)
+							GameState.set("ExfilBossHP", hum.Health)
+							hum.HealthChanged:Connect(function(hp)
+								if exfilActive and runToken == token then
+									GameState.set("ExfilBossHP", math.max(0, math.ceil(hp)))
+								end
+							end)
+						end
 						publishExfilRemaining()
+						MissionManager.updateStageDirector()
 					end
 				end
 			end
@@ -197,23 +441,37 @@ local function startExfil(bellPos: Vector3)
 				end
 			end
 
-			if exfilBossSpawned and toSpawnExfil == 0 and exfilAlive == 0 then
+			-- Keep Exfil zombies near the Fish Pier; despawn/requeue any stragglers trapped far away.
+			for z in table.clone(exfilZombies) do
+				local zRoot = z:FindFirstChild("HumanoidRootPart")
+				if zRoot and zRoot:IsA("BasePart") and (zRoot.Position - bellPos).Magnitude > 135 then
+					ZombieAI.despawn(z)
+				end
+			end
+
+			if not playerNearBell(bellPos) and os.clock() - lastAwayWarning >= 8 then
+				lastAwayWarning = os.clock()
+				Net.fireAll("Notify", "⚠ RETURN TO THE FISH PIER! The Pilot Boat cannot extract you outside the pier!", "Error")
+			end
+
+			if exfilBossSpawned and bossModel == nil and toSpawnExfil == 0 and exfilAlive == 0 then
 				if playerNearBell(bellPos) then
-					exfilActive = false
-					ZombieAI.clear()
-					GameState.set("ZombiesRemaining", 0)
-					GameState.set("MissionText", "EVACUATION COMPLETE!")
-					GameState.set("StageDirectorText", "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!")
-					Net.fireAll("Notify", "EVACUATION COMPLETE — You escaped Port Saltmarrow!", "Round")
-					WaveManager.endMatch("Victory")
+					finishVictory()
 					return
 				elseif not clearedAnnounced then
 					clearedAnnounced = true
+					readyToBoard = true
+					for _, prompt in prompts do
+						prompt.ActionText = "Board Pilot Boat (Escape Now!)"
+						prompt.HoldDuration = 0.25
+						prompt.Enabled = true
+					end
 					GameState.set("MissionText", "Fish Pier clear! Gather at the Rescue Bell to board the Pilot Boat!")
 					GameState.set(
 						"StageDirectorText",
 						"FINAL STAGE: Hostiles cleared! Gather at the Fish Pier Bell to board the Pilot Boat!"
 					)
+					MissionManager.updateStageDirector()
 					Net.fireAll("Notify", "Hostiles cleared! Gather at the Fish Pier Bell to board the Pilot Boat!", "Info")
 				end
 			end
@@ -247,6 +505,7 @@ local function setupExfilPoint(inst: Instance)
 
 	if not primaryBell then
 		primaryBell = { inst = inst, pos = host.Position }
+		GameState.set("ExfilBellPos", host.Position)
 	end
 
 	local lamp = inst:FindFirstChild("SignalLamp")
@@ -255,7 +514,13 @@ local function setupExfilPoint(inst: Instance)
 	end
 
 	prompt.Triggered:Connect(function(player)
-		if not PlayerStateManager.isTargetable(player) or exfilActive then
+		if not PlayerStateManager.isTargetable(player) then
+			return
+		end
+		if exfilActive then
+			if readyToBoard then
+				finishVictory()
+			end
 			return
 		end
 		if not EscapeManager.isAvailable() then
@@ -263,6 +528,15 @@ local function setupExfilPoint(inst: Instance)
 				player,
 				"Notify",
 				"Evacuation locked — reach the Saltmarrow Lighthouse [Zone 6], insert all 3 Fuses, and ignite the Beacon first!",
+				"Error"
+			)
+			return
+		end
+		if WaveManager.isWaveActive() then
+			Net.fire(
+				player,
+				"Notify",
+				string.format("Clear the current wave before calling Exfil! (%d hostiles left)", WaveManager.getRemainingCount()),
 				"Error"
 			)
 			return
@@ -312,8 +586,11 @@ function EscapeManager.init()
 			exfilAlive = math.max(0, exfilAlive - 1)
 			if model == bossModel then
 				bossModel = nil
+				GameState.set("ExfilBossHP", 0)
+				Net.fireAll("Notify", "DOCKYARD TITAN DEFEATED! Clear remaining hostiles & hold the Fish Pier!", "Round")
 			end
 			publishExfilRemaining()
+			MissionManager.updateStageDirector()
 		end
 	end)
 
@@ -325,11 +602,13 @@ function EscapeManager.init()
 				if model == bossModel then
 					bossModel = nil
 					exfilBossSpawned = false
+					GameState.set("ExfilBossHP", 0)
 				else
 					toSpawnExfil += 1
 				end
 			end
 			publishExfilRemaining()
+			MissionManager.updateStageDirector()
 		end
 	end)
 
@@ -346,12 +625,17 @@ function EscapeManager.init()
 	WaveManager.MatchReset:Connect(function()
 		runToken += 1
 		exfilActive = false
+		readyToBoard = false
 		table.clear(exfilZombies)
 		exfilAlive = 0
 		toSpawnExfil = 0
 		exfilBossSpawned = false
 		bossModel = nil
+		destroyVisuals()
+		GameState.set("ExfilBossHP", 0)
+		GameState.set("ExfilBossMaxHP", 0)
 		for _, prompt in prompts do
+			prompt.HoldDuration = 0.8
 			prompt.Enabled = true
 		end
 		refreshExfilPrompts(nil)
