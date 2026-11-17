@@ -573,6 +573,9 @@ local function refreshMissionPrompts()
 end
 
 function MissionManager.updateStageDirector(leaving: Player?)
+	if GameState.get("Phase") == "Lobby" then
+		return -- LobbyManager owns the checklist on Gull Rock
+	end
 	local stageText, _, nextGoal, checklist, hintPos, hintLabel = computeObjectiveState(leaving)
 	GameState.set("StageDirectorText", stageText)
 	GameState.set("NextZoneGoal", nextGoal)
@@ -582,6 +585,9 @@ function MissionManager.updateStageDirector(leaving: Player?)
 end
 
 local function updateMissionText()
+	if GameState.get("Phase") == "Lobby" then
+		return
+	end
 	local _, missionText, _, checklist, hintPos, hintLabel = computeObjectiveState(nil)
 	GameState.set("ObjectiveChecklist", checklist)
 	GameState.set("HintTargetPos", hintPos)
@@ -1305,6 +1311,10 @@ function MissionManager.init()
 	end
 
 	MapService.ZoneUnlocked:Connect(function()
+		refreshObjectives()
+	end)
+	-- leaving the lobby (or returning to it) swaps who owns the checklist
+	ReplicatedStorage:WaitForChild("GameState"):GetAttributeChangedSignal("Phase"):Connect(function()
 		refreshObjectives()
 	end)
 	MapService.PowerChanged:Connect(function()

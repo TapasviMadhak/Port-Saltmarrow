@@ -1,6 +1,7 @@
 -- Zombie spawning, damage and behaviour. Each zombie runs one brain coroutine:
 --   1. walk to its barricade's OutsidePoint, tear planks until the window is open, climb in
---   2. chase the nearest targetable player (PathfindingService, direct MoveTo when close with line of sight)
+--   2. chase the player dealing the most damage right now (threat), else the nearest; swing at whoever is in reach
+--      (PathfindingService, direct MoveTo when close with line of sight)
 --   3. melee when in range (cooldown + distance check), despawn and requeue if stuck
 -- Special types (Hellhound, Brute, HVT, ExfilBoss) skip the barricade and appear at a window's InsidePoint.
 local CollectionService = game:GetService("CollectionService")
@@ -118,6 +119,40 @@ local function nearestTarget(position: Vector3): (Player?, BasePart?, number)
 	return best, bestRoot, bestDistance
 end
 
+-- Threat: damage a player has dealt to zombies, halving every THREAT_HALF_LIFE seconds. The horde chases
+-- the biggest threat within AGGRO_RANGE, so one player can draw zombies off while another revives.
+local THREAT_HALF_LIFE = 3
+local THREAT_MIN = 25 -- below this a player has stopped shooting for a while
+local AGGRO_RANGE = 160
+local threat: { [Player]: { value: number, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function threatOf(player: Player): number
+	local t = threat[player]
+	if not t then
+		return 0
+	end
+	return t.value * 0.5 ^ ((os.clock() - t.at) / THREAT_HALF_LIFE)
+end
+
+local function chooseTarget(position: Vector3): (Player?, BasePart?, number)
+	local best, bestRoot, bestDistance, bestThreat = nil, nil, math.huge, THREAT_MIN
+	for _, player in PlayerStateManager.getTargetablePlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local d = (root.Position - position).Magnitude
+			local t = threatOf(player)
+			if d <= AGGRO_RANGE and t > bestThreat then
+				best, bestRoot, bestDistance, bestThreat = player, root, d, t
+			end
+		end
+	end
+	if best then
+		return best, bestRoot, bestDistance
+	end
+	return nearestTarget(position)
+end
+
 local losParams = RaycastParams.new()
 losParams.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -215,7 +250,7 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 			ZombieAI.despawn(model)
 			return
 		end
-		local target, targetRoot, distance = nearestTarget(root.Position)
+		local target, targetRoot, distance = chooseTarget(root.Position)
 		local now = os.clock()
 		if not target or not targetRoot then
 			humanoid:MoveTo(root.Position)
@@ -224,13 +259,21 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 			continue
 		end
 
+		-- chasing someone else doesn't make a zombie ignore the player standing in its face
+		local victim, victimRoot, victimDistance = target, targetRoot, distance
+		if distance > config.AttackRange then
+			local np, nr, nd = nearestTarget(root.Position)
+			if np and nr and nd <= config.AttackRange then
+				victim, victimRoot, victimDistance = np, nr, nd
+			end
+		end
 		if
-			distance <= config.AttackRange
-			and math.abs(targetRoot.Position.Y - root.Position.Y) < 6
+			victimDistance <= config.AttackRange
+			and math.abs(victimRoot.Position.Y - root.Position.Y) < 6
 			and now - lastAttack >= config.AttackCooldown
 		then
 			lastAttack = now
-			PlayerStateManager.damage(target, data.damage)
+			PlayerStateManager.damage(victim, data.damage)
 		end
 
 		local sameElevation = math.abs(targetRoot.Position.Y - root.Position.Y) < 2.2
@@ -366,6 +409,9 @@ function ZombieAI.damage(model: Model, amount: number, attacker: Player?, headsh
 		return nil
 	end
 	local humanoid = data.humanoid
+	if attacker then
+		threat[attacker] = { value = threatOf(attacker) + math.min(amount, humanoid.Health), at = os.clock() }
+	end
 	humanoid.Health = math.max(0, humanoid.Health - amount)
 	if humanoid.Health <= 0 then
 		kill(model, attacker, headshot)

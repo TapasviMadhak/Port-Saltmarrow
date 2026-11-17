@@ -32,11 +32,12 @@ local REQUIRED = {
 	FuseSocket = { "Index" },
 	ExfilPoint = { "Cost" },
 	ObjectiveKey = { "KeyId", "ZoneId" },
+	MedSupply = { "Kind", "ZoneId" },
 }
 local ALL_TAGS = {
 	"ZombieSpawn", "Barricade", "BuyableDoor", "WallBuy", "PerkMachine", "MysteryBoxSpot", "UpgradeStation",
 	"PowerSwitch", "AmmoCache", "LootChest", "CodeClue", "Keypad", "StrongroomDoor", "QuestPart", "WeaponBench",
-	"LampFuse", "FuseSocket", "LampSwitch", "BeaconLamp", "ExfilPoint", "LoreNote", "PlayerBound", "ObjectiveKey",
+	"LampFuse", "FuseSocket", "LampSwitch", "BeaconLamp", "ExfilPoint", "LoreNote", "PlayerBound", "ObjectiveKey", "MedSupply", "LobbySpawn", "LobbyBoarding", "LobbyBell",
 }
 local line = {}
 for _, tag in ALL_TAGS do

@@ -25,6 +25,10 @@ local Tags = table.freeze({
 	ExfilPoint = "ExfilPoint",
 	LoreNote = "LoreNote",
 	PlayerBound = "PlayerBound",
+	MedSupply = "MedSupply", -- attribute Kind = "Bandage" | "FirstAid"
+	LobbySpawn = "LobbySpawn",
+	LobbyBoarding = "LobbyBoarding", -- invisible box over the ferry deck: standing in it = ready
+	LobbyBell = "LobbyBell", -- the leader rings it to sail
 	-- Legacy / backwards-compatible aliases
 	MissionTerminal = "MissionTerminal",
 	CircuitBox = "CircuitBox",

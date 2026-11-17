@@ -1,5 +1,6 @@
 -- Player health, regeneration, movement speed, downed/revive/bleed-out state, and targetability rules.
 -- Perk effects are read from player attributes "Perk_<PerkId>" (set by the perk machines).
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -12,6 +13,8 @@ local Economy = require(Shared.Config.Economy)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
 local Perks = require(Shared.Config.Perks)
 local EconomyManager = require(script.Parent.EconomyManager)
+local LobbyManager = require(script.Parent.LobbyManager)
+local UiTheme = require(Shared.UiTheme)
 
 local PlayerStateManager = {}
 
@@ -37,12 +40,81 @@ local function stripPerks(player: Player)
 	end
 end
 
+-- Downed players lie face-down and crawl: the root joint tips the body
+-- forward about the root part and lowers it onto the ground; the
+-- body parts stop colliding (so they don't lever the character up), and the camera drops to floor level.
+local PRONE = CFrame.new(0, -2.4, 0) * CFrame.Angles(math.rad(-82), 0, 0) -- in root-part space
+local function setProne(player: Player, prone: boolean)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	-- R15: the Humanoid rebuilds joints from rig attachments (a direct C0 edit gets overwritten), so move
+	-- the root's RootRigAttachment and rebuild. R6 has no rig attachments: edit RootJoint.C0 instead.
+	local rootAttachment = hrp and hrp:FindFirstChild("RootRigAttachment")
+	local joint = hrp and hrp:FindFirstChild("RootJoint")
+	if rootAttachment and rootAttachment:IsA("Attachment") and humanoid then
+		local standing = rootAttachment:GetAttribute("StandCFrame")
+		if typeof(standing) ~= "CFrame" then
+			standing = rootAttachment.CFrame
+			rootAttachment:SetAttribute("StandCFrame", standing)
+		end
+		rootAttachment.CFrame = if prone then PRONE * (standing :: CFrame) else standing :: CFrame
+		humanoid:BuildRigFromAttachments()
+	elseif joint and joint:IsA("Motor6D") then
+		local standing = joint:GetAttribute("StandC0")
+		if typeof(standing) ~= "CFrame" then
+			standing = joint.C0
+			joint:SetAttribute("StandC0", standing)
+		end
+		joint.C0 = if prone then PRONE * (standing :: CFrame) else standing :: CFrame
+	end
+	for _, d in character:GetDescendants() do
+		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+			d.CollisionGroup = if prone then "Downed" else "Default"
+		end
+	end
+	if humanoid then
+		humanoid.CameraOffset = if prone then Vector3.new(0, -2.3, 0) else Vector3.zero
+	end
+end
+
+-- A marker teammates can see from across the map, so they know who needs picking up.
+local function addDownedMarker(player: Player, root: BasePart)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "DownedMarker"
+	bb.Size = UDim2.fromOffset(180, 40)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 400
+	bb.PlayerToHideFrom = player
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.FontFace = UiTheme.Font.Strong
+	label.TextSize = 18
+	label.TextColor3 = UiTheme.Color.Flag
+	label.TextStrokeTransparency = 0.3
+	label.Text = `{player.DisplayName} needs a revive`
+	label.Parent = bb
+	bb.Parent = root
+end
+
 local function clearRevivePrompt(player: Player)
 	local prompt = revivePrompts[player]
 	if prompt then
 		prompt:Destroy()
 		revivePrompts[player] = nil
 	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local marker = root and root:FindFirstChild("DownedMarker")
+	if marker then
+		marker:Destroy()
+	end
+	setProne(player, false)
 end
 
 function PlayerStateManager.getHumanoid(player: Player): Humanoid?
@@ -195,6 +267,8 @@ function PlayerStateManager.enterDowned(player: Player): boolean
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
 	revivePrompts[player] = prompt
+	addDownedMarker(player, root)
+	setProne(player, true)
 
 	prompt.PromptButtonHoldBegan:Connect(function(reviver)
 		local mult = if hasPerk(reviver, "SecondWind") then (Perks.SecondWind.ReviveTimeMultiplier or 0.5) else 1
@@ -230,6 +304,9 @@ function PlayerStateManager.damage(player: Player, amount: number)
 		return
 	end
 	if player:GetAttribute("DevGod") == true then -- set by DevCommands "god" (Studio only)
+		return
+	end
+	if os.clock() - (lastDamage[player] or 0) < PlayerConfig.HitCooldown then
 		return
 	end
 	local humanoid = PlayerStateManager.getHumanoid(player)
@@ -278,6 +355,8 @@ local function onPlayer(player: Player)
 end
 
 function PlayerStateManager.init()
+	PhysicsService:RegisterCollisionGroup("Downed")
+	PhysicsService:CollisionGroupSetCollidable("Downed", "Default", false)
 	StarterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
 	StarterPlayer.CharacterWalkSpeed = PlayerConfig.WalkSpeed
 
@@ -318,8 +397,12 @@ function PlayerStateManager.start()
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if character and root and root:IsA("BasePart") and root.Position.Y < 1.2 then
 				root.AssemblyLinearVelocity = Vector3.zero
-				character:PivotTo(CFrame.new(150, 7.5, 130))
-				Net.fire(player, "Notify", "Pulled from the harbour swell!", "Info")
+				if LobbyManager.isLobby() then
+					LobbyManager.placeInLobby(player)
+				else
+					character:PivotTo(CFrame.new(150, 7.5, 130))
+				end
+				Net.fire(player, "Notify", "Pulled out of the water.", "Info")
 			end
 			if PlayerStateManager.isDowned(player) then
 				if player:GetAttribute("SelfReviving") ~= true then

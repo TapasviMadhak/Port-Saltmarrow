@@ -18,7 +18,7 @@ Scripts are authored locally in `src/` (source of truth) and pushed to Roblox St
 ```bash
 node tools/sync.mjs               # Push all scripts in src/ to Studio
 node tools/sync.mjs Systems       # Push only paths containing "Systems"
-node tools/harbor/build.mjs       # Rebuild entire map & verify: base, lighting, zone1-6, backdrop, daylight, boundary
+node tools/harbor/build.mjs       # Rebuild entire map & verify: base, lighting, zone1-6, backdrop, lobby, supplies, daylight, boundary
 node tools/harbor/build.mjs zone3 # Rebuild a single zone, rerun daylight & verify
 node tools/harbor/build.mjs lighting   # Re-apply lighting only
 node tools/run-luau.mjs <file.luau>    # Run any Luau file in Studio (edit context)
@@ -41,7 +41,7 @@ Round-based co-op zombie survival shooter set in **Port Saltmarrow** (an origina
 - **Economy:** Team-pooled costs for doors and exfil (`Economy.teamCost`, `trySpendPooled`). Payouts and multipliers managed strictly through `EconomyManager`.
 
 ### System Structure
-- **Server (`src/server/Systems/`):** `WaveManager`, `ZombieAI`, `EconomyManager`, `WeaponSystem`, `InteractionManager`, `MissionManager`, `EscapeManager`, `PlayerStateManager`, `DropManager`, `BarricadeManager`, `MapService`, `StudioBridge`, `DevCommands`.
+- **Server (`src/server/Systems/`):** `LobbyManager`, `SupplyManager`, `WaveManager`, `ZombieAI`, `EconomyManager`, `WeaponSystem`, `InteractionManager`, `MissionManager`, `EscapeManager`, `PlayerStateManager`, `DropManager`, `BarricadeManager`, `MapService`, `StudioBridge`, `DevCommands`.
 - **Client (`src/client/Controllers/`):** `WeaponController`, `HudController`, `MinimapController`, `MovementController`, `SoundController`, `DevController`.
 - **Shared (`src/shared/`):** `Net`, `Remotes`, `Signal`, `Tags`, `Types`, `WeaponVisual` (builds the held gun and first-person viewmodel from `ReplicatedStorage.WeaponModels`), `UiTheme` (the one palette and font set every HUD/minimap/billboard uses: tarred-plank panels, sailcloth text, signal-yellow / flag-red / sea-glass accents; Merriweather for big numbers and titles, Source Sans for the rest; sentence case, no ALL-CAPS labels).
 - **Shared Config (`src/shared/Config/`):** `Weapons`, `Zombies`, `Waves`, `Economy`, `Perks`, `PowerUps`, `Missions`, `Exfil`, `Sounds`, `PlayerConfig`.
@@ -54,6 +54,13 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 - **Y=4 (`L.QUAY_Y`):** Ferry Pier (spawn), The Quay, Fish Pier, Cannery wharf, Boatyard.
 - **Y=14 (`L.ROW_Y`):** Lantern Row terrace.
 - **Y=34 (`L.HEAD_Y`):** Beacon Head & Lighthouse.
+
+### Lobby, team play, healing
+- **Lobby (`LobbyManager`, map `SaltmarrowMap.Lobby`, Gull Rock at x≈180 z≈386):** every match starts with `Phase = "Lobby"`. Max 4 players (extras are kicked with a message). Everyone stands on the ferry Kittiwake (`LobbyBoarding` box) and the leader — the earliest joiner still in the server — rings the `LobbyBell` at the gangway head; then all land on the Ferry Pier. After Victory/GameOver the crew returns to the rock. MissionManager leaves the checklist to LobbyManager while in the lobby.
+- **Downed:** a downed player lies face-down and crawls (root rig attachment tilted, body in the `Downed` collision group, camera lowered), zombies ignore them, teammates see a "needs a revive" marker and hold F to revive.
+- **Zombie targeting (`ZombieAI` threat):** damage a player deals to zombies builds threat (half-life 3s); zombies chase the biggest threat within 160 studs, else the nearest player, and always swing at whoever is in reach. One player can pull the horde while another revives.
+- **Damage pacing:** at most one hit per player per `PlayerConfig.HitCooldown` (0.35s).
+- **Healing (`SupplyManager`):** players carry Bandages (Q, +50% over 1.2s) and First aid kits (E, full over 2.5s); start with 2 and 1, cap 4 and 2. 15 `MedSupply` crates (built by `tools/harbor/supplies.luau`) hand them out and restock after 90s.
 
 ### Linear Progression Flow (`1 → 2 → 5 → 3 → 4 → 6 → Exfil`)
 
@@ -107,6 +114,9 @@ Roblox Studio connects via MCP server (`localhost:58741`). Since MCP playtest ou
 5. Stop playtest: `node tools/bridge.mjs send stop`
 
 ### In-Game Dev Commands (F8 Console or Bridge)
+- `start` — Sail from the lobby without boarding (solo testing)
+- `use <Bandage|FirstAid>` — Use a supply (same path as Q / E)
+- `cam` — Toggle a third-person camera (check poses and models)
 - `god` / `bot` — Invulnerability and auto-aim combat bot
 - `credits <amount>` — Grant team credits
 - `round <n>` — Skip to wave `n`

@@ -16,6 +16,7 @@ local Economy = require(Shared.Config.Economy)
 local GameState = require(script.Parent.GameState)
 local MapService = require(script.Parent.MapService)
 local EconomyManager = require(script.Parent.EconomyManager)
+local LobbyManager = require(script.Parent.LobbyManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
 local ZombieAI = require(script.Parent.ZombieAI)
 local BarricadeManager = require(script.Parent.BarricadeManager)
@@ -259,12 +260,6 @@ local function runRound(): boolean
 	return true
 end
 
-local function waitForPlayers()
-	while #PlayerStateManager.getTargetablePlayers() == 0 do
-		task.wait(1)
-	end
-end
-
 local function buildGameOverSummary(): Types.GameOverSummary
 	local playerStats: { Types.GameOverPlayerStats } = {}
 	for _, p in Players:GetPlayers() do
@@ -334,7 +329,7 @@ end
 
 function WaveManager.start()
 	while true do
-		waitForPlayers()
+		LobbyManager.waitForStart() -- the crew gathers on Gull Rock and the leader sails
 		GameState.set("Phase", "Intermission")
 		GameState.set("NextWaveAt", workspace:GetServerTimeNow() + Waves.FirstIntermission)
 		waitInterruptible(Waves.FirstIntermission, true)

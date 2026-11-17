@@ -42,6 +42,7 @@ local FONT_BODY = UiTheme.Font.Body
 local TOP_Y = 84 -- clear of Roblox's own top-bar buttons
 
 local PHASE_LABELS: { [string]: string } = {
+	Lobby = "Before sailing",
 	Waiting = "Waiting for the crew",
 	Intermission = "Calm water",
 	Round = "Incoming tide",
@@ -134,6 +135,7 @@ local healthTitleLabel: TextLabel
 local healthValueLabel: TextLabel
 local healthFill: Frame
 local perksRow: Frame
+local suppliesLabel: TextLabel
 local perkBadges: { [string]: Frame } = {}
 
 -- Bottom-right weapon panel
@@ -841,11 +843,24 @@ local function buildBottomLeftPanel()
 		notch.Parent = healthTrack
 	end
 
+	suppliesLabel = makeLabel(
+		"Supplies",
+		UDim2.fromOffset(0, 0),
+		UDim2.new(1, 0, 0, 18),
+		FONT_BODY,
+		12,
+		COLOR_TEXT,
+		Enum.TextXAlignment.Left,
+		panel
+	)
+	suppliesLabel.RichText = true
+	suppliesLabel.LayoutOrder = 4
+
 	perksRow = Instance.new("Frame")
 	perksRow.Name = "PerksRow"
 	perksRow.Size = UDim2.new(1, 0, 0, 22)
 	perksRow.BackgroundTransparency = 1
-	perksRow.LayoutOrder = 4
+	perksRow.LayoutOrder = 5
 	perksRow.Visible = false
 	perksRow.Parent = panel
 
@@ -1488,7 +1503,10 @@ local function refreshWavePanel()
 		hostilesLabel.TextColor3 = COLOR_TEXT
 		hostilesLabel.Text = if remaining == 1 then "1 zombie left" else `{remaining} zombies left`
 	else
-		hostilesLabel.Text = "Harbour clear"
+		local lead = strAttr(gameState, "LobbyLeader", "")
+		hostilesLabel.Text = if phase == "Lobby"
+			then `Crew of {#Players:GetPlayers()}{if lead ~= "" then ", led by " .. lead else ""}`
+			else "Harbour clear"
 	end
 
 	if powerOn then
@@ -2059,6 +2077,10 @@ function HudController.start()
 		end
 		if input.KeyCode == Enum.KeyCode.H then
 			triggerScoutHint()
+		elseif input.KeyCode == Enum.KeyCode.Q then
+			Net.send("UseHeal", "Bandage")
+		elseif input.KeyCode == Enum.KeyCode.E then
+			Net.send("UseHeal", "FirstAid")
 		elseif input.KeyCode == Enum.KeyCode.J then
 			toggleChecklistCollapse()
 		end
@@ -2215,8 +2237,15 @@ function HudController.start()
 			local hp = if hum then math.max(0, hum.Health) else PlayerConfig.BaseMaxHealth
 			local maxHp = if hum and hum.MaxHealth > 0 then hum.MaxHealth else PlayerConfig.BaseMaxHealth
 			local frac = math.clamp(hp / maxHp, 0, 1)
-			healthTitleLabel.Text = "Health"
-			healthTitleLabel.TextColor3 = COLOR_MUTED
+			local healEnds = numAttr(localPlayer, "HealingUntil", 0)
+			if healEnds > now then
+				local healing = strAttr(localPlayer, "HealingKind", "")
+				healthTitleLabel.Text = string.format("%s %.1fs", if healing == "FirstAid" then "Using first aid" else "Bandaging", healEnds - now)
+				healthTitleLabel.TextColor3 = COLOR_EMERALD
+			else
+				healthTitleLabel.Text = "Health"
+				healthTitleLabel.TextColor3 = COLOR_MUTED
+			end
 			healthValueLabel.Text = tostring(math.ceil(hp))
 			healthValueLabel.TextColor3 = COLOR_TEXT
 			healthFill.Size = UDim2.fromScale(frac, 1)
@@ -2226,6 +2255,13 @@ function HudController.start()
 				else COLOR_CRIMSON
 			healthValueLabel.TextColor3 = if frac > 0.25 then COLOR_TEXT else COLOR_CRIMSON
 		end
+
+		local bandages = numAttr(localPlayer, "Bandage", 0)
+		local kits = numAttr(localPlayer, "FirstAid", 0)
+		suppliesLabel.Text = string.format(
+			'Bandages <font family="%s">%d</font>  <font color="#%s">Q</font>      First aid <font family="%s">%d</font>  <font color="#%s">E</font>',
+			FONT_DISPLAY.Family, bandages, MUTED_HEX, FONT_DISPLAY.Family, kits, MUTED_HEX
+		)
 
 		-- Reload progress bar
 		local wState = WeaponController.getState()

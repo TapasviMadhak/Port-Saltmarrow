@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 import { call } from "../mcp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const ALL = ["base", "lighting", "zone1", "zone2", "zone3", "zone4", "zone5", "zone6", "backdrop", "daylight", "boundary"];
+const ALL = ["base", "lighting", "zone1", "zone2", "zone3", "zone4", "zone5", "zone6", "backdrop", "lobby", "supplies", "daylight", "boundary"];
 const wanted = process.argv.slice(2);
 const steps = wanted.length ? wanted : ALL;
 // lights are switched off by daylight.luau, so rerun it whenever a zone or the backdrop is rebuilt
-if (steps.some((s) => /^(zone|backdrop)/.test(s)) && !steps.includes("daylight")) steps.push("daylight");
+if (steps.some((s) => /^(zone|backdrop|lobby)/.test(s)) && !steps.includes("daylight")) steps.push("daylight");
 const lib = readFileSync(join(here, "lib.luau"), "utf8");
 
 async function run(name, withLib) {

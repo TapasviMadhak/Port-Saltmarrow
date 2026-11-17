@@ -8,6 +8,7 @@ return {
 		"ReloadWeapon", -- ()
 		"EquipSlot", -- (slot: number)
 		"SetSprint", -- (sprinting: boolean)
+		"UseHeal", -- (kind: "Bandage" | "FirstAid")
 		"RequestWeaponState", -- () client asks for a fresh WeaponState snapshot (e.g. on load)
 		"DevCommand", -- (commandLine: string) Studio playtests only; ignored in live servers
 		"ClientLog", -- (kind: Types.LogKind, message: string) Studio only: client warnings/errors -> StudioBridge

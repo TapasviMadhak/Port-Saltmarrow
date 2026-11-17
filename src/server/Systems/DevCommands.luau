@@ -25,11 +25,13 @@ local InteractionManager = require(script.Parent.InteractionManager)
 local DropManager = require(script.Parent.DropManager)
 local MissionManager = require(script.Parent.MissionManager)
 local EscapeManager = require(script.Parent.EscapeManager)
+local LobbyManager = require(script.Parent.LobbyManager)
+local SupplyManager = require(script.Parent.SupplyManager)
 
 local DevCommands = {}
 
 local HELP =
-	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|forge|lance|light|all> | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
+	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|forge|lance|light|all> | start (leave the lobby) | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
 
 local TELEPORTS: { [string]: Vector3 } = {
 	["1"] = Vector3.new(150, 8, 100),
@@ -189,6 +191,23 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		end
 		character:PivotTo(CFrame.new(target))
 		return `teleported to {key}`
+	end,
+	cam = function(player) -- toggles a third-person camera, for checking poses and models
+		local third = player.CameraMode == Enum.CameraMode.LockFirstPerson
+		player.CameraMode = if third then Enum.CameraMode.Classic else Enum.CameraMode.LockFirstPerson
+		player.CameraMinZoomDistance = if third then 10 else 0.5
+		return if third then "third person" else "first person"
+	end,
+	use = function(player, args) -- same path as the Q / E keys
+		SupplyManager.use(player, args[1] or "Bandage")
+		return `using {args[1] or "Bandage"}`
+	end,
+	start = function()
+		if not LobbyManager.isLobby() then
+			return "not in the lobby"
+		end
+		LobbyManager.forceStart()
+		return "sailing"
 	end,
 	killall = function()
 		ZombieAI.killAll(nil)

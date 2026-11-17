@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DEFAULTS: { [string]: any } = {
 	Round = 0,
-	Phase = "Waiting", -- Waiting | Intermission | Round | Exfil | Victory | GameOver
+	Phase = "Lobby", -- Lobby | Intermission | Round | Exfil | Victory | GameOver
 	ZombiesRemaining = 0,
 	PowerOn = false,
 	UnlockedZones = "",
@@ -18,6 +18,7 @@ local DEFAULTS: { [string]: any } = {
 	MissionText = "Spawn [Zone 1]: Defeat the wave & open the Pier-Head Gate to the Main Lobby", -- HUD side-mission tracker line
 	MissionEndsAt = 0, -- workspace:GetServerTimeNow() timestamp, 0 = no timer
 	ExfilEndsAt = 0,
+	LobbyLeader = "", -- DisplayName of the player who can sail
 	NextWaveAt = 0, -- workspace:GetServerTimeNow() when the next wave starts (HUD countdown)
 	ExfilAvailable = false,
 	ExfilBellPos = Vector3.new(-36, 5, 155),
