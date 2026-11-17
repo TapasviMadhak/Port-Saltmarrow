@@ -11,6 +11,7 @@ local Net = require(Shared.Net)
 local Tags = require(Shared.Tags)
 local Economy = require(Shared.Config.Economy)
 local Exfil = require(Shared.Config.Exfil)
+local UiTheme = require(Shared.UiTheme)
 local GameState = require(script.Parent.GameState)
 local MapService = require(script.Parent.MapService)
 local EconomyManager = require(script.Parent.EconomyManager)
@@ -113,7 +114,7 @@ local function ensureExfilBeacon()
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundColor3 = Color3.fromRGB(11, 22, 18)
 	lbl.BackgroundTransparency = 0.2
-	lbl.Font = Enum.Font.GothamBlack
+	lbl.FontFace = UiTheme.Font.Heavy
 	lbl.TextSize = 13
 	lbl.TextColor3 = Color3.fromRGB(108, 240, 170)
 	lbl.Text = "⚓ EXFIL BELL"

@@ -6,10 +6,12 @@ Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   public struct RECT { public int L, T, R, B; }
 }
 "@
+[W]::SetProcessDPIAware() | Out-Null  # real pixel size on scaled displays, else the bottom of the window is cut off
 $p = Get-Process RobloxStudioBeta | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $p) { Write-Error "Studio window not found"; exit 1 }
 $r = New-Object W+RECT

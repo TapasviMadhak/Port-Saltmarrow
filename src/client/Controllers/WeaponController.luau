@@ -13,6 +13,7 @@ local Signal = require(Shared.Signal)
 local Types = require(Shared.Types)
 local Weapons = require(Shared.Config.Weapons)
 local WeaponVisual = require(Shared.WeaponVisual)
+local UiTheme = require(Shared.UiTheme)
 
 type Snapshot = Types.WeaponStateSnapshot
 type SlotState = Types.WeaponSlotState
@@ -98,7 +99,7 @@ local function buildGui()
 	hitmarker.Position = UDim2.fromScale(0.5, 0.5)
 	hitmarker.Size = UDim2.fromOffset(40, 40)
 	hitmarker.BackgroundTransparency = 1
-	hitmarker.Font = Enum.Font.GothamBold
+	hitmarker.FontFace = UiTheme.Font.Strong
 	hitmarker.TextSize = 30
 	hitmarker.Text = "X"
 	hitmarker.TextTransparency = 1

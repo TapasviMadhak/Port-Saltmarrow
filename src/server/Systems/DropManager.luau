@@ -11,6 +11,7 @@ local Tags = require(Shared.Tags)
 local Economy = require(Shared.Config.Economy)
 local PowerUps = require(Shared.Config.PowerUps)
 local Zombies = require(Shared.Config.Zombies)
+local UiTheme = require(Shared.UiTheme)
 local GameState = require(script.Parent.GameState)
 local EconomyManager = require(script.Parent.EconomyManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
@@ -117,7 +118,7 @@ function DropManager.spawnDrop(dropType: string, position: Vector3): Instance?
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.FontFace = UiTheme.Font.Strong
 	label.TextScaled = true
 	label.Text = info.DisplayName
 	label.TextColor3 = info.Color

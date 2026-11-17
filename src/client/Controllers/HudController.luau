@@ -13,6 +13,7 @@ local Net = require(Shared.Net)
 local Perks = require(Shared.Config.Perks)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
 local Types = require(Shared.Types)
+local UiTheme = require(Shared.UiTheme)
 local WeaponController = require(script.Parent.WeaponController)
 
 local localPlayer = assert(Players.LocalPlayer, "HudController requires LocalPlayer")
@@ -20,24 +21,33 @@ local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
 local PERK_ORDER = { "Ironhide", "QuickHands", "RapidFire", "Marathon", "SecondWind", "PackMule" }
 
-local COLOR_BG = Color3.fromRGB(11, 17, 24)
-local COLOR_BG_ALT = Color3.fromRGB(17, 26, 36)
-local COLOR_STROKE = Color3.fromRGB(54, 78, 96)
-local COLOR_TEXT = Color3.fromRGB(238, 244, 248)
-local COLOR_MUTED = Color3.fromRGB(156, 176, 192)
-local COLOR_TEAL = Color3.fromRGB(72, 198, 214)
-local COLOR_BRASS = Color3.fromRGB(224, 178, 88)
-local COLOR_CRIMSON = Color3.fromRGB(214, 58, 58)
-local COLOR_EMERALD = Color3.fromRGB(76, 196, 128)
-local COLOR_AMBER = Color3.fromRGB(235, 162, 62)
+local C = UiTheme.Color
+local COLOR_BG = C.Tar
+local COLOR_BG_ALT = C.TarLight
+local COLOR_BG_HI = C.TarLight:Lerp(C.Signal, 0.12) -- your own row / selected slot
+local COLOR_STROKE = C.Seam
+local COLOR_TEXT = C.Sailcloth
+local COLOR_MUTED = C.Driftwood
+local COLOR_TEAL = C.SeaGlass
+local COLOR_BRASS = C.Signal
+local COLOR_CRIMSON = C.Flag
+local COLOR_EMERALD = C.SeaGlass
+local COLOR_AMBER = C.Ochre
+
+local FONT_DISPLAY = UiTheme.Font.Display
+local FONT_HEAVY = UiTheme.Font.Heavy
+local FONT_STRONG = UiTheme.Font.Strong
+local FONT_BODY = UiTheme.Font.Body
+
+local TOP_Y = 84 -- clear of Roblox's own top-bar buttons
 
 local PHASE_LABELS: { [string]: string } = {
-	Waiting = "AT ANCHOR",
-	Intermission = "CALM WATER",
-	Round = "INCOMING TIDE",
-	Exfil = "EXFIL ACTIVE",
-	Victory = "ESCAPED HARBOUR",
-	GameOver = "LOST AT SEA",
+	Waiting = "Waiting for the crew",
+	Intermission = "Calm water",
+	Round = "Incoming tide",
+	Exfil = "Evacuating",
+	Victory = "Escaped",
+	GameOver = "Lost at sea",
 }
 
 local HudController = {}
@@ -176,7 +186,7 @@ end
 
 local function addCorner(parent: Instance, radius: number)
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
+	corner.CornerRadius = UDim.new(0, math.min(radius, 2)) -- planks, not pills
 	corner.Parent = parent
 end
 
@@ -197,11 +207,11 @@ local function makePanel(name: string, anchor: Vector2, pos: UDim2, size: UDim2,
 	frame.Position = pos
 	frame.Size = size
 	frame.BackgroundColor3 = COLOR_BG
-	frame.BackgroundTransparency = 0.2
+	frame.BackgroundTransparency = 0.12
 	frame.BorderSizePixel = 0
 	frame.Parent = parent
-	addCorner(frame, 8)
-	addStroke(frame, COLOR_STROKE, 1, 0.3)
+	addCorner(frame, 2)
+	addStroke(frame, COLOR_STROKE, 1, 0.7)
 	return frame
 end
 
@@ -209,7 +219,7 @@ local function makeLabel(
 	name: string,
 	pos: UDim2,
 	size: UDim2,
-	font: Enum.Font,
+	font: Font,
 	textSize: number,
 	color: Color3,
 	alignX: Enum.TextXAlignment,
@@ -220,8 +230,8 @@ local function makeLabel(
 	label.Position = pos
 	label.Size = size
 	label.BackgroundTransparency = 1
-	label.Font = font
-	label.TextSize = textSize
+	label.FontFace = font
+	label.TextSize = if font == FONT_DISPLAY then textSize else textSize + 2 -- Source Sans runs small next to Gotham
 	label.TextColor3 = color
 	label.TextXAlignment = alignX
 	label.TextYAlignment = Enum.TextYAlignment.Center
@@ -265,7 +275,7 @@ local toggleChecklistCollapse: () -> ()
 
 local function buildTopLeftPanel()
 	table.clear(checklistRows)
-	local panel = makePanel("WavePanel", Vector2.new(0, 0), UDim2.fromOffset(20, 52), UDim2.fromOffset(262, 72), gui)
+	local panel = makePanel("WavePanel", Vector2.new(0, 0), UDim2.fromOffset(20, TOP_Y), UDim2.fromOffset(262, 72), gui)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	wavePanel = panel
 
@@ -283,7 +293,7 @@ local function buildTopLeftPanel()
 
 	local topRow = Instance.new("Frame")
 	topRow.Name = "TopRow"
-	topRow.Size = UDim2.new(1, 0, 0, 22)
+	topRow.Size = UDim2.new(1, 0, 0, 28)
 	topRow.BackgroundTransparency = 1
 	topRow.LayoutOrder = 1
 	topRow.Parent = panel
@@ -292,8 +302,8 @@ local function buildTopLeftPanel()
 		"WaveLabel",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.46, 0, 1, 0),
-		Enum.Font.GothamBlack,
-		18,
+		FONT_DISPLAY,
+		21,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
 		topRow
@@ -303,7 +313,7 @@ local function buildTopLeftPanel()
 		"PhaseLabel",
 		UDim2.fromScale(0.46, 0),
 		UDim2.new(0.54, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		11,
 		COLOR_TEAL,
 		Enum.TextXAlignment.Right,
@@ -321,7 +331,7 @@ local function buildTopLeftPanel()
 		"HostilesLabel",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.46, 0, 1, 0),
-		Enum.Font.GothamMedium,
+		FONT_BODY,
 		12,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Left,
@@ -347,22 +357,22 @@ local function buildTopLeftPanel()
 	powerPill.Size = UDim2.fromOffset(68, 16)
 	powerPill.BackgroundColor3 = COLOR_BG_ALT
 	powerPill.BackgroundTransparency = 0.1
-	powerPill.Font = Enum.Font.GothamBold
+	powerPill.FontFace = FONT_STRONG
 	powerPill.TextSize = 10
 	powerPill.TextColor3 = COLOR_MUTED
-	powerPill.Text = "POWER OFF"
+	powerPill.Text = "Power off"
 	powerPill.Parent = statusRow
 	addCorner(powerPill, 4)
 
 	exfilPill = Instance.new("TextLabel")
 	exfilPill.Name = "ExfilPill"
 	exfilPill.Size = UDim2.fromOffset(48, 16)
-	exfilPill.BackgroundColor3 = Color3.fromRGB(22, 62, 54)
+	exfilPill.BackgroundColor3 = COLOR_BG_ALT
 	exfilPill.BackgroundTransparency = 0.1
-	exfilPill.Font = Enum.Font.GothamBold
+	exfilPill.FontFace = FONT_STRONG
 	exfilPill.TextSize = 10
 	exfilPill.TextColor3 = COLOR_EMERALD
-	exfilPill.Text = "EXFIL"
+	exfilPill.Text = "Exfil open"
 	exfilPill.Visible = false
 	exfilPill.Parent = statusRow
 	addCorner(exfilPill, 4)
@@ -401,14 +411,15 @@ local function buildTopLeftPanel()
 		"ChecklistHeader",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(1, -86, 1, 0),
-		Enum.Font.GothamBlack,
-		10,
+		FONT_DISPLAY,
+		13,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
 		headerRow
 	)
 	checklistHeaderLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	checklistHeaderLabel.Text = "STAGE 1/6 · FERRY PIER"
+	checklistHeaderLabel.RichText = true
+	checklistHeaderLabel.Text = "Ferry Pier"
 
 	local keyControls = Instance.new("Frame")
 	keyControls.Name = "KeyControls"
@@ -429,10 +440,10 @@ local function buildTopLeftPanel()
 	hintKeyPill.Size = UDim2.fromOffset(52, 16)
 	hintKeyPill.BackgroundColor3 = COLOR_BG
 	hintKeyPill.BackgroundTransparency = 0.1
-	hintKeyPill.Font = Enum.Font.GothamBold
+	hintKeyPill.FontFace = FONT_STRONG
 	hintKeyPill.TextSize = 9
 	hintKeyPill.TextColor3 = COLOR_TEAL
-	hintKeyPill.Text = "[H] Hint"
+	hintKeyPill.Text = "Hint  H"
 	hintKeyPill.AutoButtonColor = true
 	hintKeyPill.LayoutOrder = 1
 	hintKeyPill.Parent = keyControls
@@ -447,10 +458,10 @@ local function buildTopLeftPanel()
 	collapseKeyPill.Size = UDim2.fromOffset(24, 16)
 	collapseKeyPill.BackgroundColor3 = COLOR_BG
 	collapseKeyPill.BackgroundTransparency = 0.1
-	collapseKeyPill.Font = Enum.Font.GothamBold
+	collapseKeyPill.FontFace = FONT_STRONG
 	collapseKeyPill.TextSize = 9
 	collapseKeyPill.TextColor3 = COLOR_MUTED
-	collapseKeyPill.Text = "[J]"
+	collapseKeyPill.Text = "J"
 	collapseKeyPill.AutoButtonColor = true
 	collapseKeyPill.LayoutOrder = 2
 	collapseKeyPill.Parent = keyControls
@@ -497,7 +508,7 @@ local function buildTopLeftPanel()
 		glyph.Name = "Glyph"
 		glyph.Size = UDim2.fromScale(1, 1)
 		glyph.BackgroundTransparency = 1
-		glyph.Font = Enum.Font.GothamBlack
+		glyph.FontFace = FONT_HEAVY
 		glyph.TextSize = 9
 		glyph.TextColor3 = COLOR_TEXT
 		glyph.Text = ""
@@ -507,7 +518,7 @@ local function buildTopLeftPanel()
 			"Text",
 			UDim2.fromOffset(18, 0),
 			UDim2.new(1, -18, 0, 16),
-			Enum.Font.GothamMedium,
+			FONT_BODY,
 			11,
 			COLOR_MUTED,
 			Enum.TextXAlignment.Left,
@@ -566,21 +577,21 @@ local function buildExfilBanner()
 		"Title",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.65, 0, 1, 0),
-		Enum.Font.GothamBlack,
-		13,
+		FONT_DISPLAY,
+		16,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
 		topRow
 	)
-	titleLbl.Text = "⚓ PILOT BOAT EXTRACTION"
+	titleLbl.Text = "Pilot boat"
 	titleLbl.ZIndex = 14
 
 	exfilTimerLabel = makeLabel(
 		"Timer",
 		UDim2.fromScale(0.65, 0),
 		UDim2.new(0.35, 0, 1, 0),
-		Enum.Font.GothamBlack,
-		22,
+		FONT_DISPLAY,
+		24,
 		COLOR_EMERALD,
 		Enum.TextXAlignment.Right,
 		topRow
@@ -612,23 +623,23 @@ local function buildExfilBanner()
 		"BossText",
 		UDim2.fromOffset(0, 0),
 		UDim2.fromScale(1, 1),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		11,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Center,
 		bossTrack
 	)
-	exfilBossText.Text = "DOCKYARD TITAN INCOMING..."
+	exfilBossText.Text = "The Dockyard Titan is coming"
 	exfilBossText.ZIndex = 15
 
 	exfilZoneLabel = Instance.new("TextLabel")
 	exfilZoneLabel.Name = "ZoneStatus"
-	exfilZoneLabel.Size = UDim2.new(1, 0, 0, 22)
-	exfilZoneLabel.BackgroundColor3 = Color3.fromRGB(20, 62, 46)
-	exfilZoneLabel.Font = Enum.Font.GothamBlack
-	exfilZoneLabel.TextSize = 11
-	exfilZoneLabel.TextColor3 = Color3.fromRGB(130, 245, 175)
-	exfilZoneLabel.Text = "✓ IN EXTRACTION ZONE (FISH PIER) — HOLD POSITION"
+	exfilZoneLabel.Size = UDim2.new(1, 0, 0, 28)
+	exfilZoneLabel.BackgroundColor3 = COLOR_BG_ALT
+	exfilZoneLabel.FontFace = FONT_HEAVY
+	exfilZoneLabel.TextSize = 16
+	exfilZoneLabel.TextColor3 = COLOR_EMERALD
+	exfilZoneLabel.Text = "In the extraction zone. Hold the pier."
 	exfilZoneLabel.LayoutOrder = 3
 	exfilZoneLabel.ZIndex = 13
 	exfilZoneLabel.Parent = exfilBanner
@@ -663,25 +674,25 @@ local function buildSquadPanel()
 		"Title",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.32, 0, 1, 0),
-		Enum.Font.GothamBlack,
+		FONT_HEAVY,
 		11,
 		COLOR_MUTED,
 		Enum.TextXAlignment.Left,
 		header
 	)
-	title.Text = "SQUAD"
+	title.Text = "Crew"
 
 	teamPoolLabel = makeLabel(
 		"TeamPoolLabel",
 		UDim2.fromScale(0.32, 0),
 		UDim2.new(0.68, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		11,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Right,
 		header
 	)
-	teamPoolLabel.Text = "TEAM POOL: $0"
+	teamPoolLabel.Text = "Purse $0"
 
 	squadRowsContainer = Instance.new("Frame")
 	squadRowsContainer.Name = "Rows"
@@ -714,7 +725,7 @@ local function buildToastBanner()
 		"ToastLabel",
 		UDim2.fromOffset(0, 0),
 		UDim2.fromOffset(420, 24),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		18,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Center,
@@ -725,7 +736,7 @@ local function buildToastBanner()
 end
 
 local function buildBottomLeftPanel()
-	local panel = makePanel("StatusPanel", Vector2.new(0, 1), UDim2.new(0, 22, 1, -22), UDim2.fromOffset(310, 108), gui)
+	local panel = makePanel("StatusPanel", Vector2.new(0, 1), UDim2.new(0, 22, 1, -22), UDim2.fromOffset(300, 0), gui)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 
 	local pad = Instance.new("UIPadding")
@@ -751,8 +762,8 @@ local function buildBottomLeftPanel()
 		"CreditsLabel",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.65, 0, 1, 0),
-		Enum.Font.GothamBlack,
-		22,
+		FONT_DISPLAY,
+		24,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Left,
 		creditsRow
@@ -763,7 +774,7 @@ local function buildBottomLeftPanel()
 		"DeltaLabel",
 		UDim2.fromScale(0.65, 0),
 		UDim2.new(0.35, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		16,
 		COLOR_EMERALD,
 		Enum.TextXAlignment.Right,
@@ -782,42 +793,53 @@ local function buildBottomLeftPanel()
 		"HealthTitle",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.6, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		12,
 		COLOR_MUTED,
 		Enum.TextXAlignment.Left,
 		healthHeader
 	)
-	healthTitleLabel.Text = "VITALITY"
+	healthTitleLabel.Text = "Health"
 
 	healthValueLabel = makeLabel(
 		"HealthValue",
 		UDim2.fromScale(0.6, 0),
 		UDim2.new(0.4, 0, 1, 0),
-		Enum.Font.GothamBold,
-		13,
+		FONT_DISPLAY,
+		17,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Right,
 		healthHeader
 	)
-	healthValueLabel.Text = "100 / 100"
+	healthValueLabel.Text = "100"
 
 	local healthTrack = Instance.new("Frame")
 	healthTrack.Name = "HealthTrack"
-	healthTrack.Size = UDim2.new(1, 0, 0, 10)
+	healthTrack.Size = UDim2.new(1, 0, 0, 14)
 	healthTrack.BackgroundColor3 = COLOR_BG_ALT
 	healthTrack.BorderSizePixel = 0
 	healthTrack.LayoutOrder = 3
 	healthTrack.Parent = panel
-	addCorner(healthTrack, 5)
 
 	healthFill = Instance.new("Frame")
 	healthFill.Name = "HealthFill"
 	healthFill.Size = UDim2.fromScale(1, 1)
-	healthFill.BackgroundColor3 = COLOR_EMERALD
+	healthFill.BackgroundColor3 = COLOR_TEXT
 	healthFill.BorderSizePixel = 0
 	healthFill.Parent = healthTrack
-	addCorner(healthFill, 5)
+
+	-- quarter notches cut through the fill, so damage reads in chunks
+	for q = 1, 3 do
+		local notch = Instance.new("Frame")
+		notch.Name = "Notch"
+		notch.AnchorPoint = Vector2.new(0.5, 0)
+		notch.Position = UDim2.fromScale(q / 4, 0)
+		notch.Size = UDim2.new(0, 2, 1, 0)
+		notch.BackgroundColor3 = COLOR_BG
+		notch.BorderSizePixel = 0
+		notch.ZIndex = 3
+		notch.Parent = healthTrack
+	end
 
 	perksRow = Instance.new("Frame")
 	perksRow.Name = "PerksRow"
@@ -858,7 +880,7 @@ local function buildBottomLeftPanel()
 				"Label",
 				UDim2.fromOffset(0, 0),
 				UDim2.new(0, 0, 1, 0),
-				Enum.Font.GothamBold,
+				FONT_STRONG,
 				11,
 				cfg.Color or COLOR_TEXT,
 				Enum.TextXAlignment.Center,
@@ -873,7 +895,7 @@ local function buildBottomLeftPanel()
 end
 
 local function buildBottomRightPanel()
-	local panel = makePanel("WeaponPanel", Vector2.new(1, 1), UDim2.new(1, -22, 1, -22), UDim2.fromOffset(310, 114), gui)
+	local panel = makePanel("WeaponPanel", Vector2.new(1, 1), UDim2.new(1, -22, 1, -22), UDim2.fromOffset(300, 0), gui)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 
 	local pad = Instance.new("UIPadding")
@@ -899,11 +921,11 @@ local function buildBottomRightPanel()
 	temperedBadge.Name = "TemperedBadge"
 	temperedBadge.Size = UDim2.fromOffset(78, 18)
 	temperedBadge.Position = UDim2.fromOffset(0, 2)
-	temperedBadge.BackgroundColor3 = Color3.fromRGB(36, 26, 62)
-	temperedBadge.Font = Enum.Font.GothamBold
+	temperedBadge.BackgroundColor3 = COLOR_BG_ALT
+	temperedBadge.FontFace = FONT_STRONG
 	temperedBadge.TextSize = 10
 	temperedBadge.TextColor3 = COLOR_TEAL
-	temperedBadge.Text = "TEMPERED"
+	temperedBadge.Text = "Tempered"
 	temperedBadge.Visible = false
 	temperedBadge.Parent = header
 	addCorner(temperedBadge, 4)
@@ -912,7 +934,7 @@ local function buildBottomRightPanel()
 		"WeaponName",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(1, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		16,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Right,
@@ -926,27 +948,40 @@ local function buildBottomRightPanel()
 	ammoRow.LayoutOrder = 2
 	ammoRow.Parent = panel
 
-	ammoReserveLabel = makeLabel(
-		"AmmoReserve",
-		UDim2.fromScale(0, 0.2),
-		UDim2.new(0.45, 0, 0.8, 0),
-		Enum.Font.GothamBold,
-		18,
-		COLOR_MUTED,
-		Enum.TextXAlignment.Left,
-		ammoRow
-	)
+	-- magazine and reserve read as one figure, "8 / 80", sitting on a shared baseline at the right edge
+	local ammoLayout = Instance.new("UIListLayout")
+	ammoLayout.FillDirection = Enum.FillDirection.Horizontal
+	ammoLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	ammoLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	ammoLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	ammoLayout.Padding = UDim.new(0, 6)
+	ammoLayout.Parent = ammoRow
 
 	ammoMagLabel = makeLabel(
 		"AmmoMag",
-		UDim2.fromScale(0.45, 0),
-		UDim2.new(0.55, 0, 1, 0),
-		Enum.Font.GothamBlack,
+		UDim2.fromOffset(0, 0),
+		UDim2.new(0, 0, 1, 0),
+		FONT_DISPLAY,
 		32,
 		COLOR_TEXT,
 		Enum.TextXAlignment.Right,
 		ammoRow
 	)
+	ammoMagLabel.AutomaticSize = Enum.AutomaticSize.X
+	ammoMagLabel.LayoutOrder = 1
+
+	ammoReserveLabel = makeLabel(
+		"AmmoReserve",
+		UDim2.fromOffset(0, 0),
+		UDim2.new(0, 0, 0, 24),
+		FONT_STRONG,
+		18,
+		COLOR_MUTED,
+		Enum.TextXAlignment.Left,
+		ammoRow
+	)
+	ammoReserveLabel.AutomaticSize = Enum.AutomaticSize.X
+	ammoReserveLabel.LayoutOrder = 2
 
 	reloadBg = Instance.new("Frame")
 	reloadBg.Name = "ReloadTrack"
@@ -1008,7 +1043,7 @@ local function buildPowerupPills()
 			"Text",
 			UDim2.fromOffset(0, 0),
 			UDim2.fromScale(1, 1),
-			Enum.Font.GothamBlack,
+			FONT_HEAVY,
 			13,
 			accent,
 			Enum.TextXAlignment.Center,
@@ -1025,7 +1060,7 @@ local function buildGameOverModal()
 	gameOverOverlay = Instance.new("Frame")
 	gameOverOverlay.Name = "GameOverModal"
 	gameOverOverlay.Size = UDim2.fromScale(1, 1)
-	gameOverOverlay.BackgroundColor3 = Color3.fromRGB(5, 8, 12)
+	gameOverOverlay.BackgroundColor3 = COLOR_BG
 	gameOverOverlay.BackgroundTransparency = 0.35
 	gameOverOverlay.BorderSizePixel = 0
 	gameOverOverlay.Visible = false
@@ -1036,7 +1071,7 @@ local function buildGameOverModal()
 		"ScoreboardCard",
 		Vector2.new(0.5, 0.5),
 		UDim2.fromScale(0.5, 0.5),
-		UDim2.fromOffset(560, 340),
+		UDim2.fromOffset(560, 0), -- AutomaticSize hugs the rows
 		gameOverOverlay
 	)
 	card.AutomaticSize = Enum.AutomaticSize.Y
@@ -1059,8 +1094,8 @@ local function buildGameOverModal()
 		"Title",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(1, 0, 0, 34),
-		Enum.Font.GothamBlack,
-		26,
+		FONT_DISPLAY,
+		28,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Center,
 		card
@@ -1072,7 +1107,7 @@ local function buildGameOverModal()
 		"Subtitle",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(1, 0, 0, 22),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		15,
 		COLOR_MUTED,
 		Enum.TextXAlignment.Center,
@@ -1092,18 +1127,18 @@ local function buildGameOverModal()
 	addCorner(headerRow, 4)
 
 	local cols = {
-		{ text = "CREW", x = 0.03, w = 0.37, align = Enum.TextXAlignment.Left },
-		{ text = "KILLS", x = 0.40, w = 0.15, align = Enum.TextXAlignment.Center },
-		{ text = "HEADS", x = 0.55, w = 0.15, align = Enum.TextXAlignment.Center },
-		{ text = "REVIVES", x = 0.70, w = 0.15, align = Enum.TextXAlignment.Center },
-		{ text = "DOWNS", x = 0.85, w = 0.15, align = Enum.TextXAlignment.Center },
+		{ text = "Crew", x = 0.03, w = 0.37, align = Enum.TextXAlignment.Left },
+		{ text = "Kills", x = 0.40, w = 0.15, align = Enum.TextXAlignment.Center },
+		{ text = "Headshots", x = 0.55, w = 0.15, align = Enum.TextXAlignment.Center },
+		{ text = "Revives", x = 0.70, w = 0.15, align = Enum.TextXAlignment.Center },
+		{ text = "Downs", x = 0.85, w = 0.15, align = Enum.TextXAlignment.Center },
 	}
 	for _, col in cols do
 		local lbl = makeLabel(
 			col.text,
 			UDim2.fromScale(col.x, 0),
 			UDim2.fromScale(col.w, 1),
-			Enum.Font.GothamBold,
+			FONT_STRONG,
 			11,
 			COLOR_MUTED,
 			col.align,
@@ -1132,10 +1167,10 @@ local function buildGameOverModal()
 	dismiss.Size = UDim2.new(0.45, 0, 0, 32)
 	dismiss.AnchorPoint = Vector2.new(0.5, 0)
 	dismiss.BackgroundColor3 = COLOR_BG_ALT
-	dismiss.Font = Enum.Font.GothamBold
+	dismiss.FontFace = FONT_STRONG
 	dismiss.TextSize = 14
 	dismiss.TextColor3 = COLOR_TEXT
-	dismiss.Text = "CLOSE"
+	dismiss.Text = "Close"
 	dismiss.LayoutOrder = 5
 	dismiss.ZIndex = 22
 	dismiss.Parent = card
@@ -1164,7 +1199,7 @@ local function updateSquadPanelPosition()
 	if not wavePanel or not squadPanel then
 		return
 	end
-	local topY = math.max(120, 52 + wavePanel.AbsoluteSize.Y + 8)
+	local topY = TOP_Y + wavePanel.AbsoluteSize.Y + 8
 	squadPanel.Position = UDim2.fromOffset(20, topY)
 end
 
@@ -1173,7 +1208,7 @@ local function createSquadRow(player: Player): SquadRow
 	local frame = Instance.new("Frame")
 	frame.Name = "SquadRow_" .. player.UserId
 	frame.Size = UDim2.new(1, 0, 0, 32)
-	frame.BackgroundColor3 = if isSelf then Color3.fromRGB(20, 34, 48) else COLOR_BG_ALT
+	frame.BackgroundColor3 = if isSelf then COLOR_BG_HI else COLOR_BG_ALT
 	frame.BackgroundTransparency = 0.1
 	frame.BorderSizePixel = 0
 	frame.Parent = squadRowsContainer
@@ -1197,7 +1232,7 @@ local function createSquadRow(player: Player): SquadRow
 		"Name",
 		UDim2.fromOffset(0, 0),
 		UDim2.new(0.48, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		11,
 		if isSelf then COLOR_BRASS else COLOR_TEXT,
 		Enum.TextXAlignment.Left,
@@ -1209,7 +1244,7 @@ local function createSquadRow(player: Player): SquadRow
 		"Kills",
 		UDim2.fromScale(0.48, 0),
 		UDim2.new(0.20, 0, 1, 0),
-		Enum.Font.GothamMedium,
+		FONT_BODY,
 		10,
 		COLOR_MUTED,
 		Enum.TextXAlignment.Right,
@@ -1220,7 +1255,7 @@ local function createSquadRow(player: Player): SquadRow
 		"Credits",
 		UDim2.fromScale(0.68, 0),
 		UDim2.new(0.32, 0, 1, 0),
-		Enum.Font.GothamBold,
+		FONT_STRONG,
 		11,
 		COLOR_BRASS,
 		Enum.TextXAlignment.Right,
@@ -1231,7 +1266,7 @@ local function createSquadRow(player: Player): SquadRow
 	healthTrack.Name = "HealthTrack"
 	healthTrack.Position = UDim2.new(0, 0, 1, -6)
 	healthTrack.Size = UDim2.new(1, 0, 0, 5)
-	healthTrack.BackgroundColor3 = Color3.fromRGB(10, 14, 20)
+	healthTrack.BackgroundColor3 = COLOR_BG
 	healthTrack.BorderSizePixel = 0
 	healthTrack.Parent = frame
 	addCorner(healthTrack, 3)
@@ -1248,11 +1283,11 @@ local function createSquadRow(player: Player): SquadRow
 	downedBadge.Name = "DownedBadge"
 	downedBadge.Position = UDim2.new(0, 0, 1, -11)
 	downedBadge.Size = UDim2.new(0, 56, 0, 11)
-	downedBadge.BackgroundColor3 = Color3.fromRGB(145, 28, 32)
-	downedBadge.Font = Enum.Font.GothamBlack
+	downedBadge.BackgroundColor3 = COLOR_CRIMSON
+	downedBadge.FontFace = FONT_HEAVY
 	downedBadge.TextSize = 8
-	downedBadge.TextColor3 = Color3.fromRGB(255, 224, 224)
-	downedBadge.Text = "DOWNED"
+	downedBadge.TextColor3 = COLOR_TEXT
+	downedBadge.Text = "Downed"
 	downedBadge.Visible = false
 	downedBadge.Parent = frame
 	addCorner(downedBadge, 3)
@@ -1309,7 +1344,7 @@ local function refreshSquadPanel()
 
 		summedCredits += cr
 		row.creditsLabel.Text = formatCredits(cr)
-		row.killsLabel.Text = `{kills}K`
+		row.killsLabel.Text = `{kills} kills`
 
 		local isDowned = boolAttr(p, "Downed")
 		if isDowned then
@@ -1331,7 +1366,7 @@ local function refreshSquadPanel()
 			local frac = math.clamp(hp / maxHp, 0, 1)
 			row.healthFill.Size = UDim2.fromScale(frac, 1)
 			row.healthFill.BackgroundColor3 = if frac > 0.5
-				then COLOR_EMERALD
+				then COLOR_TEXT
 				elseif frac > 0.25 then COLOR_AMBER
 				else COLOR_CRIMSON
 		end
@@ -1346,7 +1381,7 @@ local function refreshSquadPanel()
 
 	local attrTeam = gameState:GetAttribute("TeamCredits")
 	local teamTotal = if typeof(attrTeam) == "number" then attrTeam else summedCredits
-	teamPoolLabel.Text = `TEAM POOL: {formatCredits(teamTotal)}`
+	teamPoolLabel.Text = `Purse {formatCredits(teamTotal)}`
 end
 
 local function refreshExfilBanner(): (boolean, number)
@@ -1369,7 +1404,7 @@ local function refreshExfilBanner(): (boolean, number)
 
 	local flashUrgent = secsLeft < 20 and (math.floor(os.clock() * 4) % 2 == 0)
 	exfilTimerLabel.TextColor3 = if secsLeft < 20
-		then (if flashUrgent then COLOR_CRIMSON else Color3.fromRGB(255, 160, 140))
+		then (if flashUrgent then COLOR_CRIMSON else COLOR_AMBER)
 		else COLOR_EMERALD
 
 	local bossHp = numAttr(gameState, "ExfilBossHP", 0)
@@ -1379,16 +1414,16 @@ local function refreshExfilBanner(): (boolean, number)
 			local frac = math.clamp(bossHp / bossMax, 0, 1)
 			exfilBossFill.Size = UDim2.fromScale(frac, 1)
 			exfilBossFill.BackgroundColor3 = COLOR_CRIMSON
-			exfilBossText.Text = string.format("DOCKYARD TITAN — %d / %d HP", math.ceil(bossHp), math.ceil(bossMax))
+			exfilBossText.Text = string.format("Dockyard Titan   %d / %d", math.ceil(bossHp), math.ceil(bossMax))
 		else
 			exfilBossFill.Size = UDim2.fromScale(1, 1)
 			exfilBossFill.BackgroundColor3 = COLOR_EMERALD
-			exfilBossText.Text = "✓ DOCKYARD TITAN DEFEATED"
+			exfilBossText.Text = "The Dockyard Titan is down"
 		end
 	else
 		exfilBossFill.Size = UDim2.fromScale(1, 1)
 		exfilBossFill.BackgroundColor3 = COLOR_AMBER
-		exfilBossText.Text = "DOCKYARD TITAN INCOMING..."
+		exfilBossText.Text = "The Dockyard Titan is coming"
 	end
 
 	local bellPos = vec3Attr(gameState, "ExfilBellPos", Vector3.new(-36, 9, 155))
@@ -1399,18 +1434,38 @@ local function refreshExfilBanner(): (boolean, number)
 
 	if outsideZone then
 		local blink = math.floor(os.clock() * 4) % 2 == 0
-		exfilZoneLabel.BackgroundColor3 = if blink then Color3.fromRGB(145, 28, 32) else Color3.fromRGB(88, 20, 26)
-		exfilZoneLabel.TextColor3 = Color3.fromRGB(255, 224, 224)
-		exfilZoneLabel.Text = string.format("⚠ OUTSIDE PORT (%d STUDS) — RETURN TO FISH PIER!", math.floor(dist))
+		exfilZoneLabel.BackgroundColor3 = if blink then COLOR_CRIMSON else COLOR_CRIMSON:Lerp(COLOR_BG, 0.45)
+		exfilZoneLabel.TextColor3 = COLOR_TEXT
+		exfilZoneLabel.Text = string.format("Get back to the Fish Pier. You are %dm out.", math.max(1, math.round((dist - Exfil.ClearRadius) * 0.28)))
 		exfilBannerStroke.Color = COLOR_CRIMSON
 	else
-		exfilZoneLabel.BackgroundColor3 = Color3.fromRGB(20, 62, 46)
-		exfilZoneLabel.TextColor3 = Color3.fromRGB(130, 245, 175)
-		exfilZoneLabel.Text = "✓ IN EXTRACTION ZONE (FISH PIER) — HOLD POSITION"
+		exfilZoneLabel.BackgroundColor3 = COLOR_BG_ALT
+		exfilZoneLabel.TextColor3 = COLOR_EMERALD
+		exfilZoneLabel.Text = "In the extraction zone. Hold the pier."
 		exfilBannerStroke.Color = COLOR_EMERALD
 	end
 
 	return outsideZone, dist
+end
+
+local MUTED_HEX = COLOR_MUTED:ToHex()
+
+local function titleCase(text: string): string
+	return (string.gsub(string.lower(text), "(%a)([%w']*)", function(first: string, rest: string)
+		return string.upper(first) .. rest
+	end))
+end
+
+-- server sends "STAGE 1/6 · FERRY PIER" or "FINAL STAGE · HOLD FISH PIER": show the place, then the step quietly
+local function formatStageHeader(raw: string): string
+	local parts = string.split(raw, " · ")
+	local place = titleCase(parts[#parts])
+	if #parts < 2 then
+		return place
+	end
+	local n, total = string.match(parts[1], "(%d+)/(%d+)")
+	local step = if n then `{n} of {total}` else (string.gsub(string.lower(parts[1]), "^%l", string.upper))
+	return `{place}  <font color="#{MUTED_HEX}" family="{FONT_BODY.Family}">{step}</font>`
 end
 
 local function refreshWavePanel()
@@ -1421,8 +1476,8 @@ local function refreshWavePanel()
 	local exfilAvailable = boolAttr(gameState, "ExfilAvailable")
 	local rawChecklist = strAttr(gameState, "ObjectiveChecklist", "")
 
-	waveLabel.Text = if round > 0 then string.format("WAVE %02d", round) else "PORT SALTMARROW"
-	phaseLabel.Text = PHASE_LABELS[phase] or string.upper(phase)
+	waveLabel.Text = if round > 0 then `Wave {round}` else "Saltmarrow"
+	phaseLabel.Text = PHASE_LABELS[phase] or phase
 	phaseLabel.TextColor3 = if phase == "Exfil"
 		then COLOR_EMERALD
 		elseif phase == "GameOver" then COLOR_CRIMSON
@@ -1430,17 +1485,17 @@ local function refreshWavePanel()
 		else COLOR_TEAL
 
 	if phase == "Round" or phase == "Exfil" then
-		hostilesLabel.Text = `Hostiles: {remaining}`
+		hostilesLabel.Text = if remaining == 1 then "1 zombie left" else `{remaining} zombies left`
 	else
-		hostilesLabel.Text = "Harbour Clear"
+		hostilesLabel.Text = "Harbour clear"
 	end
 
 	if powerOn then
-		powerPill.Text = "POWER ON"
+		powerPill.Text = "Power on"
 		powerPill.TextColor3 = COLOR_TEAL
-		powerPill.BackgroundColor3 = Color3.fromRGB(16, 48, 58)
+		powerPill.BackgroundColor3 = COLOR_BG_ALT
 	else
-		powerPill.Text = "POWER OFF"
+		powerPill.Text = "Power off"
 		powerPill.TextColor3 = COLOR_MUTED
 		powerPill.BackgroundColor3 = COLOR_BG_ALT
 	end
@@ -1448,15 +1503,14 @@ local function refreshWavePanel()
 	exfilPill.Visible = exfilAvailable
 
 	local tokens = if rawChecklist ~= "" then string.split(rawChecklist, "|") else {}
-	local header = tokens[1] or "OBJECTIVES"
-	checklistHeaderLabel.Text = header
+	checklistHeaderLabel.Text = formatStageHeader(tokens[1] or "Objectives")
 
 	if checklistCollapsed then
 		checklistRowsContainer.Visible = false
-		collapseKeyPill.Text = "[J]+"
+		collapseKeyPill.Text = "J +"
 	else
 		checklistRowsContainer.Visible = true
-		collapseKeyPill.Text = "[J]"
+		collapseKeyPill.Text = "J"
 		for i = 1, #checklistRows do
 			local row = checklistRows[i]
 			local entry = tokens[i + 1]
@@ -1466,26 +1520,29 @@ local function refreshWavePanel()
 				local text = if sep then string.sub(entry, sep + 1) else entry
 				row.frame.Visible = true
 				row.label.Text = text
+				-- done: filled sea-glass tick; current: open signal-yellow box; later: faint box
 				if status == "1" then
-					row.box.BackgroundColor3 = Color3.fromRGB(36, 138, 86)
+					row.box.BackgroundColor3 = COLOR_EMERALD
+					row.box.BackgroundTransparency = 0
 					row.boxStroke.Color = COLOR_EMERALD
 					row.glyph.Text = "✓"
-					row.glyph.TextColor3 = COLOR_TEXT
-					row.label.TextColor3 = Color3.fromRGB(148, 224, 178)
-					row.label.Font = Enum.Font.GothamMedium
+					row.glyph.TextColor3 = COLOR_BG
+					row.label.TextColor3 = COLOR_MUTED
+					row.label.FontFace = FONT_BODY
 				elseif status == "0" then
-					row.box.BackgroundColor3 = COLOR_BG
+					row.box.BackgroundTransparency = 1
 					row.boxStroke.Color = COLOR_BRASS
-					row.glyph.Text = "•"
-					row.glyph.TextColor3 = COLOR_BRASS
+					row.boxStroke.Transparency = 0
+					row.glyph.Text = ""
 					row.label.TextColor3 = COLOR_TEXT
-					row.label.Font = Enum.Font.GothamBold
+					row.label.FontFace = FONT_STRONG
 				else
-					row.box.BackgroundColor3 = COLOR_BG
+					row.box.BackgroundTransparency = 1
 					row.boxStroke.Color = COLOR_STROKE
+					row.boxStroke.Transparency = 0.4
 					row.glyph.Text = ""
 					row.label.TextColor3 = COLOR_MUTED
-					row.label.Font = Enum.Font.GothamMedium
+					row.label.FontFace = FONT_BODY
 				end
 			else
 				row.frame.Visible = false
@@ -1519,7 +1576,7 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 	table.clear(slotLabels)
 
 	if not snapshot or #snapshot.Slots == 0 then
-		weaponNameLabel.Text = "UNARMED"
+		weaponNameLabel.Text = "Unarmed"
 		temperedBadge.Visible = false
 		ammoMagLabel.Text = "--"
 		ammoReserveLabel.Text = "--"
@@ -1529,7 +1586,7 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 
 	local slot = snapshot.Slots[snapshot.Current]
 	if slot then
-		weaponNameLabel.Text = string.upper(slot.Name)
+		weaponNameLabel.Text = slot.Name
 		weaponNameLabel.TextColor3 = slot.Color or COLOR_TEXT
 		if slot.Upgraded then
 			temperedBadge.Visible = true
@@ -1560,7 +1617,7 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 		pill.Name = "Slot_" .. i
 		pill.Size = UDim2.fromOffset(0, 20)
 		pill.AutomaticSize = Enum.AutomaticSize.X
-		pill.BackgroundColor3 = if isCurrent then Color3.fromRGB(28, 52, 66) else COLOR_BG_ALT
+		pill.BackgroundColor3 = if isCurrent then COLOR_BG_HI else COLOR_BG_ALT
 		pill.LayoutOrder = i
 		pill.Parent = slotsRow
 		addCorner(pill, 4)
@@ -1576,14 +1633,14 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 			"Text",
 			UDim2.fromOffset(0, 0),
 			UDim2.new(0, 0, 1, 0),
-			Enum.Font.GothamBold,
+			FONT_STRONG,
 			11,
 			if entry then (entry.Color or (if isCurrent then COLOR_TEXT else COLOR_MUTED)) else COLOR_MUTED,
 			Enum.TextXAlignment.Center,
 			pill
 		)
 		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Text = if entry then `{i}: {entry.Id}` else `{i}: EMPTY`
+		lbl.Text = if entry then `{i}  {entry.Id}` else `{i}  Empty`
 		table.insert(slotLabels, pill)
 	end
 end
@@ -1678,11 +1735,11 @@ local function bindCredits()
 			return
 		end
 		lastCredits = credits.Value
-		creditsLabel.Text = `${credits.Value}`
+		creditsLabel.Text = formatCredits(credits.Value)
 		credits.Changed:Connect(function(newVal: number)
 			local prev = lastCredits
 			lastCredits = newVal
-			creditsLabel.Text = `${newVal}`
+			creditsLabel.Text = formatCredits(newVal)
 			if prev ~= nil then
 				showCreditDelta(newVal - prev)
 			end
@@ -1783,7 +1840,7 @@ local function ensureScoutArrow()
 	local distLbl = Instance.new("TextLabel")
 	distLbl.Size = UDim2.fromScale(1, 1)
 	distLbl.BackgroundTransparency = 1
-	distLbl.Font = Enum.Font.GothamBlack
+	distLbl.FontFace = FONT_HEAVY
 	distLbl.TextSize = 12
 	distLbl.TextColor3 = COLOR_BRASS
 	distLbl.TextStrokeTransparency = 0.15
@@ -1856,7 +1913,7 @@ triggerScoutHint = function()
 	if nowClock < hintCooldownUntil then
 		local waitSecs = math.ceil(hintCooldownUntil - nowClock)
 		hintPillStroke.Color = COLOR_CRIMSON
-		showToast(string.format("Scout Hint recharging (%ds)", waitSecs), "Error")
+		showToast(string.format("Hint ready in %ds", waitSecs), "Error")
 		return
 	end
 
@@ -1872,7 +1929,7 @@ triggerScoutHint = function()
 
 	if phase == "Round" and not waveCleared and remaining > 0 then
 		hintZombieMode = true
-		showToast(string.format("⚔ Clear the current wave first! (%d hostiles left)", remaining), "Info")
+		showToast(string.format("Clear the wave first: %d left. The arrow points at the nearest one.", remaining), "Info")
 	else
 		hintZombieMode = false
 		local targetPos = vec3Attr(gameState, "HintTargetPos", Vector3.new(150, 6.5, 80))
@@ -1880,7 +1937,7 @@ triggerScoutHint = function()
 		local dist = (targetPos - playerPos).Magnitude
 		local bearing = compassBearing(playerPos, targetPos)
 		local meters = math.max(1, math.round(dist * 0.28))
-		showToast(string.format("🧭 HINT: %s (%s, %dm)", targetLabel, bearing, meters), "Info")
+		showToast(string.format("%s, %dm %s", targetLabel, meters, bearing), "Info")
 	end
 end
 
@@ -1891,14 +1948,14 @@ end
 local function renderGameOver(summary: Types.GameOverSummary)
 	local phase = strAttr(gameState, "Phase", "GameOver")
 	if phase == "Victory" then
-		gameOverTitle.Text = "ESCAPED PORT SALTMARROW"
+		gameOverTitle.Text = "You escaped Saltmarrow"
 		gameOverTitle.TextColor3 = COLOR_BRASS
 	else
-		gameOverTitle.Text = "LOST AT SEA"
+		gameOverTitle.Text = "Lost at sea"
 		gameOverTitle.TextColor3 = COLOR_CRIMSON
 	end
 	local roundsSurvived = summary.RoundsSurvived or 0
-	gameOverSubtitle.Text = `Rounds Survived: {roundsSurvived}`
+	gameOverSubtitle.Text = if roundsSurvived == 1 then "Survived 1 wave" else `Survived {roundsSurvived} waves`
 
 	for _, oldRow in gameOverRows do
 		oldRow:Destroy()
@@ -1911,7 +1968,7 @@ local function renderGameOver(summary: Types.GameOverSummary)
 		local row = Instance.new("Frame")
 		row.Name = "PlayerRow_" .. i
 		row.Size = UDim2.new(1, 0, 0, 28)
-		row.BackgroundColor3 = if isSelf then Color3.fromRGB(22, 42, 56) else COLOR_BG_ALT
+		row.BackgroundColor3 = if isSelf then COLOR_BG_HI else COLOR_BG_ALT
 		row.BorderSizePixel = 0
 		row.LayoutOrder = i
 		row.ZIndex = 23
@@ -1930,7 +1987,7 @@ local function renderGameOver(summary: Types.GameOverSummary)
 				"Cell",
 				UDim2.fromScale(col.x, 0),
 				UDim2.fromScale(col.w, 1),
-				if isSelf then Enum.Font.GothamBold else Enum.Font.GothamMedium,
+				if isSelf then FONT_STRONG else FONT_BODY,
 				13,
 				if isSelf then COLOR_BRASS else COLOR_TEXT,
 				col.align,
@@ -2084,11 +2141,11 @@ function HudController.start()
 		-- Update [H] Hint cooldown indicator
 		if clockNow < hintCooldownUntil then
 			local secs = math.ceil(hintCooldownUntil - clockNow)
-			hintKeyPill.Text = string.format("[H] %ds", secs)
+			hintKeyPill.Text = string.format("Hint %ds", secs)
 			hintKeyPill.TextColor3 = COLOR_MUTED
 			hintPillStroke.Color = COLOR_STROKE
 		else
-			hintKeyPill.Text = "[H] Hint"
+			hintKeyPill.Text = "Hint  H"
 			hintKeyPill.TextColor3 = COLOR_TEAL
 			hintPillStroke.Color = COLOR_TEAL
 		end
@@ -2101,7 +2158,7 @@ function HudController.start()
 				true,
 				bellPos,
 				COLOR_CRIMSON,
-				string.format("▲ RETURN TO PIER (%dm)", meters)
+				string.format("Fish Pier  %dm", meters)
 			)
 		elseif clockNow < hintActiveUntil then
 			local char = localPlayer.Character
@@ -2109,16 +2166,16 @@ function HudController.start()
 			local playerPos = if root and root:IsA("BasePart") then root.Position else Vector3.new(150, 8, 100)
 			local targetPos: Vector3? = nil
 			local arrowColor = COLOR_BRASS
-			local arrowTag = "▲ "
+			local arrowTag = ""
 			if hintZombieMode and strAttr(gameState, "Phase", "") == "Round" and not boolAttr(gameState, "CurrentZoneWaveCleared") then
 				targetPos = findNearestLivingZombiePos(playerPos)
 				arrowColor = COLOR_CRIMSON
-				arrowTag = "▲ HOSTILE "
+				arrowTag = "Zombie  "
 			end
 			if not targetPos then
 				targetPos = vec3Attr(gameState, "HintTargetPos", Vector3.new(150, 6.5, 80))
 				arrowColor = COLOR_BRASS
-				arrowTag = "▲ "
+				arrowTag = ""
 			end
 			local dist = ((targetPos :: Vector3) - playerPos).Magnitude
 			local meters = math.max(1, math.round(dist * 0.28))
@@ -2138,7 +2195,7 @@ function HudController.start()
 			local bleedEnds = numAttr(localPlayer, "BleedOutEndsAt", now)
 			local remaining = math.max(0, bleedEnds - now)
 			local selfRev = boolAttr(localPlayer, "SelfReviving")
-			healthTitleLabel.Text = if selfRev then "SECOND WIND" else "BLEED OUT"
+			healthTitleLabel.Text = if selfRev then "Second wind" else "Bleeding out"
 			healthTitleLabel.TextColor3 = if selfRev then COLOR_BRASS else COLOR_CRIMSON
 			healthValueLabel.Text = `{math.ceil(remaining)}s`
 			healthValueLabel.TextColor3 = if selfRev then COLOR_BRASS else COLOR_CRIMSON
@@ -2150,15 +2207,16 @@ function HudController.start()
 			local hp = if hum then math.max(0, hum.Health) else PlayerConfig.BaseMaxHealth
 			local maxHp = if hum and hum.MaxHealth > 0 then hum.MaxHealth else PlayerConfig.BaseMaxHealth
 			local frac = math.clamp(hp / maxHp, 0, 1)
-			healthTitleLabel.Text = "VITALITY"
+			healthTitleLabel.Text = "Health"
 			healthTitleLabel.TextColor3 = COLOR_MUTED
-			healthValueLabel.Text = `{math.ceil(hp)} / {math.ceil(maxHp)}`
+			healthValueLabel.Text = tostring(math.ceil(hp))
 			healthValueLabel.TextColor3 = COLOR_TEXT
 			healthFill.Size = UDim2.fromScale(frac, 1)
 			healthFill.BackgroundColor3 = if frac > 0.5
-				then COLOR_EMERALD
+				then COLOR_TEXT
 				elseif frac > 0.25 then COLOR_AMBER
 				else COLOR_CRIMSON
+			healthValueLabel.TextColor3 = if frac > 0.25 then COLOR_TEXT else COLOR_CRIMSON
 		end
 
 		-- Reload progress bar
@@ -2176,7 +2234,7 @@ function HudController.start()
 		local instaEnds = numAttr(gameState, "InstaKillEndsAt", 0)
 		if instaEnds > now then
 			instaKillPill.Visible = true
-			instaKillLabel.Text = `INSTA-KILL  {math.ceil(instaEnds - now)}s`
+			instaKillLabel.Text = `Insta-kill  {math.ceil(instaEnds - now)}s`
 		else
 			instaKillPill.Visible = false
 		end
@@ -2184,7 +2242,7 @@ function HudController.start()
 		local doubleEnds = numAttr(gameState, "DoublePointsEndsAt", 0)
 		if doubleEnds > now then
 			doublePointsPill.Visible = true
-			doublePointsLabel.Text = `2X CREDITS  {math.ceil(doubleEnds - now)}s`
+			doublePointsLabel.Text = `Double credits  {math.ceil(doubleEnds - now)}s`
 		else
 			doublePointsPill.Visible = false
 		end

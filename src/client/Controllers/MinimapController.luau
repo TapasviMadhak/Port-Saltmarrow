@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Perks = require(Shared.Config.Perks)
 local PowerUps = require(Shared.Config.PowerUps)
 local Tags = require(Shared.Tags)
+local UiTheme = require(Shared.UiTheme)
 
 -- Supports both before and after Tags.ObjectiveKey is added under --!strict.
 local TAG_OBJECTIVE_KEY: string = ((Tags :: any).ObjectiveKey :: string?) or "ObjectiveKey"
@@ -27,27 +28,27 @@ local VIEW_RADIUS_OVERVIEW = 260
 local WALLBUY_RANGE_STUDS = 55
 local SONAR_RANGE_STUDS = 28
 
-local COLOR_CARD_BG = Color3.fromRGB(16, 18, 24)
-local COLOR_BRASS = Color3.fromRGB(145, 118, 72)
-local COLOR_BRASS_BRIGHT = Color3.fromRGB(224, 178, 88)
-local COLOR_VIEWPORT_BG = Color3.fromRGB(11, 22, 32)
-local COLOR_RING = Color3.fromRGB(66, 112, 136)
-local COLOR_TEXT = Color3.fromRGB(238, 244, 248)
-local COLOR_MUTED = Color3.fromRGB(156, 176, 192)
-local COLOR_FOOTER_BTN = Color3.fromRGB(22, 30, 42)
-local COLOR_FOOTER_STROKE = Color3.fromRGB(72, 98, 118)
+local COLOR_CARD_BG = UiTheme.Color.Tar
+local COLOR_BRASS = UiTheme.Color.Seam
+local COLOR_BRASS_BRIGHT = UiTheme.Color.Signal
+local COLOR_VIEWPORT_BG = Color3.fromRGB(32, 46, 48)
+local COLOR_RING = Color3.fromRGB(88, 112, 106)
+local COLOR_TEXT = UiTheme.Color.Sailcloth
+local COLOR_MUTED = UiTheme.Color.Driftwood
+local COLOR_FOOTER_BTN = UiTheme.Color.TarLight
+local COLOR_FOOTER_STROKE = UiTheme.Color.Seam
 
-local COLOR_PAD_UNLOCKED = Color3.fromRGB(48, 60, 74)
-local COLOR_PAD_LOCKED = Color3.fromRGB(30, 40, 52)
-local COLOR_PIER_UNLOCKED = Color3.fromRGB(58, 64, 74)
-local COLOR_PIER_LOCKED = Color3.fromRGB(36, 44, 54)
-local COLOR_BOAT_UNLOCKED = Color3.fromRGB(64, 76, 86)
-local COLOR_STAIR_UNLOCKED = Color3.fromRGB(78, 88, 100)
-local COLOR_STAIR_LOCKED = Color3.fromRGB(48, 56, 68)
-local COLOR_BLDG_UNLOCKED = Color3.fromRGB(26, 36, 48)
-local COLOR_BLDG_LOCKED = Color3.fromRGB(19, 26, 36)
-local COLOR_BLDG_STROKE_ON = Color3.fromRGB(86, 106, 124)
-local COLOR_BLDG_STROKE_OFF = Color3.fromRGB(48, 62, 76)
+local COLOR_PAD_UNLOCKED = Color3.fromRGB(98, 90, 76)
+local COLOR_PAD_LOCKED = Color3.fromRGB(60, 56, 50)
+local COLOR_PIER_UNLOCKED = Color3.fromRGB(112, 90, 64)
+local COLOR_PIER_LOCKED = Color3.fromRGB(70, 60, 48)
+local COLOR_BOAT_UNLOCKED = Color3.fromRGB(96, 84, 70)
+local COLOR_STAIR_UNLOCKED = Color3.fromRGB(128, 116, 96)
+local COLOR_STAIR_LOCKED = Color3.fromRGB(76, 70, 60)
+local COLOR_BLDG_UNLOCKED = Color3.fromRGB(66, 56, 46)
+local COLOR_BLDG_LOCKED = Color3.fromRGB(46, 42, 38)
+local COLOR_BLDG_STROKE_ON = Color3.fromRGB(158, 144, 122)
+local COLOR_BLDG_STROKE_OFF = Color3.fromRGB(92, 84, 72)
 
 local COLOR_DOOR_AMBER = Color3.fromRGB(245, 178, 62)
 local COLOR_POWER_GOLD = Color3.fromRGB(255, 210, 75)
@@ -64,7 +65,7 @@ local COLOR_ZOMBIE_RED = Color3.fromRGB(228, 56, 56)
 local COLOR_BOSS_CRIMSON = Color3.fromRGB(255, 42, 68)
 local COLOR_PLAYER_BLUE = Color3.fromRGB(72, 168, 255)
 local COLOR_DOWNED_RED = Color3.fromRGB(255, 64, 64)
-local COLOR_BADGE_BG = Color3.fromRGB(14, 18, 26)
+local COLOR_BADGE_BG = UiTheme.Color.Tar
 local COLOR_GOAL_GOLD = Color3.fromRGB(255, 215, 70)
 
 local BOSS_TYPES: { [string]: boolean } = {
@@ -128,7 +129,7 @@ local MAP_FOOTPRINTS: { FootprintSpec } = {
 }
 
 local CARDINALS: { { label: string, rad: number, color: Color3 } } = {
-	{ label = "N", rad = 0, color = Color3.fromRGB(240, 184, 78) },
+	{ label = "N", rad = 0, color = UiTheme.Color.Signal },
 	{ label = "E", rad = math.pi * 0.5, color = Color3.fromRGB(162, 178, 194) },
 	{ label = "S", rad = math.pi, color = Color3.fromRGB(162, 178, 194) },
 	{ label = "W", rad = -math.pi * 0.5, color = Color3.fromRGB(162, 178, 194) },
@@ -427,7 +428,7 @@ local function makeBadgeWidget(
 	label.Name = "Glyph"
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.FontFace = UiTheme.Font.Heavy
 	label.TextSize = if isSonar then 15 else 11
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.2
@@ -737,7 +738,7 @@ local function ensurePlayerWidget(index: number): PlayerBlipWidget
 	cross.Position = UDim2.fromScale(0.5, 0.5)
 	cross.Size = UDim2.fromScale(1, 1)
 	cross.BackgroundTransparency = 1
-	cross.Font = Enum.Font.GothamBlack
+	cross.FontFace = UiTheme.Font.Heavy
 	cross.TextSize = 18
 	cross.TextColor3 = COLOR_DOWNED_RED
 	cross.TextStrokeTransparency = 0.2
@@ -788,10 +789,10 @@ end
 
 local function updateZoomUi()
 	if isOverview then
-		zoomButton.Text = "[M] 2x"
+		zoomButton.Text = "M  2x"
 		zoomButton.TextColor3 = COLOR_BRASS_BRIGHT
 	else
-		zoomButton.Text = "[M] 1x"
+		zoomButton.Text = "M  1x"
 		zoomButton.TextColor3 = COLOR_TEXT
 	end
 end
@@ -827,8 +828,8 @@ local function buildUi()
 	radarCard.BackgroundTransparency = 0.08
 	radarCard.BorderSizePixel = 0
 	radarCard.Parent = gui
-	addCorner(radarCard, 12)
-	addStroke(radarCard, COLOR_BRASS, 2, 0)
+	addCorner(radarCard, 2)
+	addStroke(radarCard, COLOR_BRASS, 1, 0.7)
 
 	local mapViewport = Instance.new("Frame")
 	mapViewport.Name = "MapViewport"
@@ -838,8 +839,8 @@ local function buildUi()
 	mapViewport.BorderSizePixel = 0
 	mapViewport.ClipsDescendants = true
 	mapViewport.Parent = radarCard
-	addCorner(mapViewport, 10)
-	addStroke(mapViewport, Color3.fromRGB(48, 72, 90), 1, 0.45)
+	addCorner(mapViewport, 2)
+	addStroke(mapViewport, UiTheme.Color.Seam, 1, 0.6)
 
 	mapPivot = Instance.new("Frame")
 	mapPivot.Name = "MapPivot"
@@ -911,7 +912,7 @@ local function buildUi()
 		tick.Size = UDim2.fromOffset(16, 16)
 		tick.BackgroundColor3 = COLOR_BADGE_BG
 		tick.BackgroundTransparency = 0.25
-		tick.Font = Enum.Font.GothamBlack
+		tick.FontFace = UiTheme.Font.Heavy
 		tick.TextSize = 10
 		tick.TextColor3 = card.color
 		tick.Text = card.label
@@ -927,7 +928,7 @@ local function buildUi()
 	pointer.Position = UDim2.fromScale(0.5, 0.5)
 	pointer.Size = UDim2.fromOffset(16, 16)
 	pointer.BackgroundTransparency = 1
-	pointer.Font = Enum.Font.GothamBlack
+	pointer.FontFace = UiTheme.Font.Heavy
 	pointer.TextSize = 14
 	pointer.TextColor3 = COLOR_TEXT
 	pointer.TextStrokeTransparency = 0.25
@@ -947,12 +948,12 @@ local function buildUi()
 	zoneLabel.Position = UDim2.fromOffset(2, 0)
 	zoneLabel.Size = UDim2.new(1, -66, 1, 0)
 	zoneLabel.BackgroundTransparency = 1
-	zoneLabel.Font = Enum.Font.GothamBold
-	zoneLabel.TextSize = 12
+	zoneLabel.FontFace = UiTheme.Font.Display
+	zoneLabel.TextSize = 14
 	zoneLabel.TextColor3 = COLOR_BRASS_BRIGHT
 	zoneLabel.TextXAlignment = Enum.TextXAlignment.Left
 	zoneLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	zoneLabel.Text = "FERRY PIER"
+	zoneLabel.Text = "Ferry Pier"
 	zoneLabel.Parent = footer
 
 	zoomButton = Instance.new("TextButton")
@@ -962,12 +963,12 @@ local function buildUi()
 	zoomButton.Size = UDim2.fromOffset(60, 24)
 	zoomButton.BackgroundColor3 = COLOR_FOOTER_BTN
 	zoomButton.AutoButtonColor = true
-	zoomButton.Font = Enum.Font.GothamBold
+	zoomButton.FontFace = UiTheme.Font.Strong
 	zoomButton.TextSize = 11
 	zoomButton.TextColor3 = COLOR_TEXT
 	zoomButton.BorderSizePixel = 0
 	zoomButton.Parent = footer
-	addCorner(zoomButton, 5)
+	addCorner(zoomButton, 2)
 	addStroke(zoomButton, COLOR_FOOTER_STROKE, 1, 0.25)
 
 	updateZoomUi()
@@ -1142,7 +1143,9 @@ local function stepRadar()
 	local currentZone = getCurrentZoneName(playerPos)
 	if currentZone ~= lastZoneText then
 		lastZoneText = currentZone
-		zoneLabel.Text = currentZone
+		zoneLabel.Text = (string.gsub(string.lower(currentZone), "(%a)([%w']*)", function(a: string, b: string): string
+			return string.upper(a) .. b
+		end))
 	end
 
 	local nextGoal = if gameState then strAttr(gameState, "NextZoneGoal") else nil

@@ -43,7 +43,7 @@ Round-based co-op zombie survival shooter set in **Port Saltmarrow** (an origina
 ### System Structure
 - **Server (`src/server/Systems/`):** `WaveManager`, `ZombieAI`, `EconomyManager`, `WeaponSystem`, `InteractionManager`, `MissionManager`, `EscapeManager`, `PlayerStateManager`, `DropManager`, `BarricadeManager`, `MapService`, `StudioBridge`, `DevCommands`.
 - **Client (`src/client/Controllers/`):** `WeaponController`, `HudController`, `MinimapController`, `MovementController`, `SoundController`, `DevController`.
-- **Shared (`src/shared/`):** `Net`, `Remotes`, `Signal`, `Tags`, `Types`, `WeaponVisual` (builds the held gun and first-person viewmodel from `ReplicatedStorage.WeaponModels`).
+- **Shared (`src/shared/`):** `Net`, `Remotes`, `Signal`, `Tags`, `Types`, `WeaponVisual` (builds the held gun and first-person viewmodel from `ReplicatedStorage.WeaponModels`), `UiTheme` (the one palette and font set every HUD/minimap/billboard uses: tarred-plank panels, sailcloth text, signal-yellow / flag-red / sea-glass accents; Merriweather for big numbers and titles, Source Sans for the rest; sentence case, no ALL-CAPS labels).
 - **Shared Config (`src/shared/Config/`):** `Weapons`, `Zombies`, `Waves`, `Economy`, `Perks`, `PowerUps`, `Missions`, `Exfil`, `Sounds`, `PlayerConfig`.
 
 ---
@@ -126,6 +126,7 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 - Smooth terrain renders ~2 studs above its fill: always use `L.terrainBox`. Water only fills empty cells.
 - Gun textures: Roblox stopped serving four of the weapon kit textures (rifle, pistol, SMG, sniper). `node tools/run-luau.mjs tools/weapon-colors.luau` paints those guns gunmetal/walnut and restores any texture that loads again; rerun it after replacing `WeaponModels` or rebuilding wall-buys.
 - If everything turns invisible or grey at once (zombies, guns) and the output shows `HTTP 403` on assets, Studio's Roblox login is broken (it happened once when the account was locked): fix the login, not the code.
+- Sign lettering: `L.label` maps painted boards (`Enum.Font.Antique` callers) to Merriweather and machine/gate plates (`GothamBlack`) to Oswald, with a margin; keep new signs on those two.
 - Not settable over MCP (user runs it in the command bar): `game.Lighting.Technology = Enum.Technology.Future; game.MaterialService.Use2022Materials = true`.
 
 ### Studio connection

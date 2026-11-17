@@ -17,6 +17,8 @@ local FINISH: { [string]: { any } } = {
 	["2492922600"] = GUNMETAL, -- pistol frame
 }
 local DEFAULT = { Color3.fromRGB(34, 35, 38), Enum.Material.Metal } -- bolts, magazines, pumps
+-- textures that still load but clash once the rest of the gun is painted (pistol's bare-silver slide)
+local ALWAYS_PAINT: { [string]: boolean } = { ["2492923497"] = true }
 
 local parts: { MeshPart } = {}
 local function collect(root: Instance)
@@ -55,7 +57,7 @@ for _, p in parts do
 	p.Material = f[2]
 	if id ~= "" then
 		p:SetAttribute("KitTextureID", id)
-		if status[id] == Enum.AssetFetchStatus.Success then
+		if status[id] == Enum.AssetFetchStatus.Success and not ALWAYS_PAINT[p.MeshId:match("%d+") or ""] then
 			if p.TextureID ~= id then
 				restored += 1
 			end

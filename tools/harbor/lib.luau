@@ -117,11 +117,24 @@ function L.label(p: BasePart, face: Enum.NormalId, text: string, color: Color3, 
 	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundTransparency = 1
 	t.TextScaled = true
-	t.Font = font or Enum.Font.GothamBlack
+	t.FontFace = L.SIGN_FACES[font or Enum.Font.GothamBlack] or Font.fromEnum(font :: Enum.Font)
+	t.LineHeight = 0.92
 	t.TextColor3 = color
 	t.Text = text
 	t.Parent = gui
+	-- a painter leaves a margin: lettering never touches the board edge
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0.07, 0)
+	pad.PaddingRight = UDim.new(0.07, 0)
+	pad.PaddingTop = UDim.new(0.12, 0)
+	pad.PaddingBottom = UDim.new(0.12, 0)
+	pad.Parent = t
 end
+-- painted boards (Antique callers) -> letterpress serif; machine/gate plates (Gotham callers) -> condensed stencil sans
+L.SIGN_FACES = {
+	[Enum.Font.Antique] = Font.new(Font.fromEnum(Enum.Font.Merriweather).Family, Enum.FontWeight.Bold),
+	[Enum.Font.GothamBlack] = Font.new(Font.fromEnum(Enum.Font.Oswald).Family, Enum.FontWeight.SemiBold),
+}
 
 -- CFrame at `pos` whose X axis runs along `dir` (any slope) and Y stays as close to world-up as possible.
 function L.frameAlong(pos: Vector3, dir: Vector3): CFrame
