@@ -1,0 +1,67 @@
+--!strict
+-- Replicated match state: attributes on ReplicatedStorage.GameState, read by the client HUD.
+-- Only the server writes here. Created lazily so any system may call set() during init.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local DEFAULTS: { [string]: any } = {
+	Round = 0,
+	Phase = "Waiting", -- Waiting | Intermission | Round | Exfil | Victory | GameOver
+	ZombiesRemaining = 0,
+	PowerOn = false,
+	UnlockedZones = "",
+	FoundKeys = "",
+	MissionText = "Spawn [Zone 1]: Defeat the wave & open the Pier-Head Gate to the Main Lobby", -- HUD side-mission tracker line
+	MissionEndsAt = 0, -- workspace:GetServerTimeNow() timestamp, 0 = no timer
+	ExfilEndsAt = 0,
+	ExfilAvailable = false,
+	InstaKillEndsAt = 0,
+	DoublePointsEndsAt = 0,
+	StageDirectorText = "OBJECTIVE 1/6: Clear the Ferry Pier & unlock the Main Lobby Gate ($750 Team)",
+	NextZoneGoal = "2",
+	TeamCredits = 500,
+}
+
+local GameState = {}
+
+local folder: Folder? = nil
+
+local function ensure(): Folder
+	local current = folder
+	if current and current.Parent then
+		return current
+	end
+	local existing = ReplicatedStorage:FindFirstChild("GameState")
+	if existing then
+		existing:Destroy()
+	end
+	local created = Instance.new("Folder")
+	created.Name = "GameState"
+	for key, value in DEFAULTS do
+		created:SetAttribute(key, value)
+	end
+	created.Parent = ReplicatedStorage
+	folder = created
+	return created
+end
+
+function GameState.init()
+	ensure()
+end
+
+function GameState.set(key: string, value: any)
+	assert(DEFAULTS[key] ~= nil, `Unknown GameState key "{key}"`)
+	ensure():SetAttribute(key, value)
+end
+
+function GameState.get(key: string): any
+	return ensure():GetAttribute(key)
+end
+
+function GameState.reset()
+	local f = ensure()
+	for key, value in DEFAULTS do
+		f:SetAttribute(key, value)
+	end
+end
+
+return GameState
