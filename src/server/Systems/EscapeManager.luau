@@ -117,7 +117,7 @@ local function ensureExfilBeacon()
 	lbl.FontFace = UiTheme.Font.Heavy
 	lbl.TextSize = 13
 	lbl.TextColor3 = Color3.fromRGB(108, 240, 170)
-	lbl.Text = "⚓ EXFIL BELL"
+	lbl.Text = "Pilot boat bell"
 	lbl.Parent = bbg
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
@@ -325,7 +325,7 @@ local function finishVictory(msg: string?)
 	GameState.set("ExfilBossMaxHP", 0)
 	GameState.set("MissionText", "EVACUATION COMPLETE!")
 	GameState.set("StageDirectorText", "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!")
-	Net.fireAll("Notify", msg or "EVACUATION COMPLETE — You escaped Port Saltmarrow!", "Round")
+	Net.fireAll("Notify", msg or "You escaped Port Saltmarrow.", "Round")
 	WaveManager.endMatch("Victory")
 end
 
@@ -381,23 +381,23 @@ local function startExfil(bellPos: Vector3)
 	GameState.set("MissionText", "EVACUATE: Defeat the Dockyard Titan & hold the Fish Pier!")
 	publishExfilRemaining()
 	MissionManager.updateStageDirector()
-	Net.fireAll("Notify", "PILOT BOAT SIGNALED! Defeat the Dockyard Titan & hold the Fish Pier!", "Round")
+	Net.fireAll("Notify", "The pilot boat is coming. Kill the Dockyard Titan and hold the Fish Pier.", "Round")
 
 	task.spawn(function()
 		while exfilActive and runToken == token do
 			if PlayerStateManager.allDown() then
-				finishFailure("Crew lost on the Fish Pier!")
+				finishFailure("The whole crew went down on the Fish Pier.")
 				return
 			end
 
 			local serverNow = workspace:GetServerTimeNow()
 			if serverNow >= endsAt then
 				if exfilBossSpawned and bossModel == nil and playerNearBell(bellPos) then
-					finishVictory("PILOT BOAT DEPARTING — Crew extracted from the Fish Pier!")
+					finishVictory("The pilot boat is leaving with the crew aboard.")
 				elseif bossModel ~= nil or not exfilBossSpawned then
-					finishFailure("Evacuation failed — the Dockyard Titan was not defeated in time!")
+					finishFailure("The boat left: the Dockyard Titan was still standing.")
 				else
-					finishFailure("Evacuation failed — you were too far from the Fish Pier when the Pilot Boat departed!")
+					finishFailure("The boat left without you: nobody was on the Fish Pier.")
 				end
 				return
 			end
@@ -452,7 +452,7 @@ local function startExfil(bellPos: Vector3)
 
 			if not playerNearBell(bellPos) and os.clock() - lastAwayWarning >= 8 then
 				lastAwayWarning = os.clock()
-				Net.fireAll("Notify", "⚠ RETURN TO THE FISH PIER! The Pilot Boat cannot extract you outside the pier!", "Error")
+				Net.fireAll("Notify", "Get back to the Fish Pier. The boat only takes those on the pier.", "Error")
 			end
 
 			if exfilBossSpawned and bossModel == nil and toSpawnExfil == 0 and exfilAlive == 0 then
@@ -473,7 +473,7 @@ local function startExfil(bellPos: Vector3)
 						"FINAL STAGE: Hostiles cleared! Gather at the Fish Pier Bell to board the Pilot Boat!"
 					)
 					MissionManager.updateStageDirector()
-					Net.fireAll("Notify", "Hostiles cleared! Gather at the Fish Pier Bell to board the Pilot Boat!", "Info")
+					Net.fireAll("Notify", "The pier is clear. Gather at the bell to board the pilot boat.", "Info")
 				end
 			end
 
@@ -579,7 +579,7 @@ function EscapeManager.init()
 			if model == bossModel then
 				bossModel = nil
 				GameState.set("ExfilBossHP", 0)
-				Net.fireAll("Notify", "DOCKYARD TITAN DEFEATED! Clear remaining hostiles & hold the Fish Pier!", "Round")
+				Net.fireAll("Notify", "The Dockyard Titan is down. Clear the rest and hold the pier.", "Round")
 			end
 			publishExfilRemaining()
 			MissionManager.updateStageDirector()

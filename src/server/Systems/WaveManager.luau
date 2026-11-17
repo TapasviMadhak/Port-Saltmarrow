@@ -41,6 +41,7 @@ local aliveCount = 0
 local lastKillPosition: Vector3? = nil
 local lastActionClock = 0
 local zoneWaveCleared: { [string]: boolean } = {}
+local clearedNewZone = false -- the last round cleared some zone for the first time
 
 local function getCurrentStageZone(): string
 	if not MapService.isZoneUnlocked("2") then
@@ -241,7 +242,11 @@ local function runRound(): boolean
 		end
 	end
 
+	clearedNewZone = false
 	for _, z in openAtStart do
+		if not zoneWaveCleared[z] then
+			clearedNewZone = true
+		end
 		zoneWaveCleared[z] = true
 	end
 	GameState.set("ZombiesRemaining", 0)
@@ -331,6 +336,7 @@ function WaveManager.start()
 	while true do
 		waitForPlayers()
 		GameState.set("Phase", "Intermission")
+		GameState.set("NextWaveAt", workspace:GetServerTimeNow() + Waves.FirstIntermission)
 		waitInterruptible(Waves.FirstIntermission, true)
 
 		while not forcedEndPhase do
@@ -351,7 +357,12 @@ function WaveManager.start()
 				EconomyManager.add(player, Economy.roundSurvivalBonus(round), "RoundSurvived", true)
 			end
 			GameState.set("Phase", "Intermission")
-			if not waitInterruptible(Waves.IntermissionTime, true) then
+			local breather = if clearedNewZone then Waves.ObjectiveBreak else Waves.IntermissionTime
+			GameState.set("NextWaveAt", workspace:GetServerTimeNow() + breather)
+			if clearedNewZone then
+				Net.fireAll("Notify", `Wave cleared. You have {breather} seconds before the next one: go for the objective.`, "Round")
+			end
+			if not waitInterruptible(breather, true) then
 				break
 			end
 		end

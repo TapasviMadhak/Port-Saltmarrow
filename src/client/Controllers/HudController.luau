@@ -1485,6 +1485,7 @@ local function refreshWavePanel()
 		else COLOR_TEAL
 
 	if phase == "Round" or phase == "Exfil" then
+		hostilesLabel.TextColor3 = COLOR_TEXT
 		hostilesLabel.Text = if remaining == 1 then "1 zombie left" else `{remaining} zombies left`
 	else
 		hostilesLabel.Text = "Harbour clear"
@@ -2137,6 +2138,13 @@ function HudController.start()
 		local clockNow = os.clock()
 
 		local outsideExfilZone, exfilDist = refreshExfilBanner()
+
+		-- break between waves: count down to the next one
+		if strAttr(gameState, "Phase", "") == "Intermission" then
+			local secs = math.ceil(numAttr(gameState, "NextWaveAt", 0) - now)
+			hostilesLabel.Text = if secs > 0 then `Next wave in {secs}s` else "Next wave incoming"
+			hostilesLabel.TextColor3 = if secs <= 5 then COLOR_AMBER else COLOR_TEXT
+		end
 
 		-- Update [H] Hint cooldown indicator
 		if clockNow < hintCooldownUntil then

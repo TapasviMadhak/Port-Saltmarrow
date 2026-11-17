@@ -109,7 +109,7 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 	end
 	-- public hall waiting benches, potted plants, runner rug, chandeliers & framed harbour proclamations
 	L.rug(customs, CFrame.new(160, fy, -49), Vector2.new(24, 9), H.oxblood)
-	L.fitMesh(customs, "Prop_Bench_01", CFrame.lookAt(V(168, fy, -41.2), V(168, fy, -55)), Vector3.new(6.2, 3.0, 2.4), "WaitingBench")
+	L.fitMesh(customs, "Prop_Bench_01", CFrame.lookAt(V(182, fy, -41.2), V(182, fy, -55)), Vector3.new(6.2, 3.0, 2.4), "WaitingBench") -- beside the door, not in it
 	L.fitMesh(customs, "Prop_PotPlant_02", CFrame.new(144, fy, -41), Vector3.new(2.4, 4.6, 2.4), "HallPlant")
 	L.fitMesh(customs, "Prop_PotPlant_02", CFrame.new(193, fy, -41), Vector3.new(2.4, 4.6, 2.4), "HallPlantE")
 	L.fitMesh(customs, "Prop_Candle_Chandelier_02", CFrame.new(156, fy + 16.5, -50), Vector3.new(5.2, 5.4, 5.2), "LongRoomChandelierW")

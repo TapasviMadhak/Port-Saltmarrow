@@ -57,7 +57,7 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 
 ### Linear Progression Flow (`1 → 2 → 5 → 3 → 4 → 6 → Exfil`)
 
-Waves never stop: a 6s break (`Waves.IntermissionTime`) then the next round, whether or not the team has opened the next zone. A zone's doors, keys, switches, fuses and lance parts unlock once **one wave that started with that zone open** has been cleared (`WaveManager.isZoneWaveCleared`); after that they work mid-wave. Remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
+Waves never stop: a 12s break (`Waves.IntermissionTime`) then the next round, whether or not the team has opened the next zone; the first time a zone is cleared the break is 30s (`Waves.ObjectiveBreak`) so players can reach its objectives. `GameState.NextWaveAt` drives the HUD "Next wave in Ns" countdown. A zone's doors, keys, switches, fuses and lance parts unlock once **one wave that started with that zone open** has been cleared (`WaveManager.isZoneWaveCleared`); after that they work mid-wave. Remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
 
 1. **Zone 1 (Ferry Pier, Spawn) → Zone 2 (Quay):**
    - Clear Wave 1 & buy door `Barrier_FerryPier_to_Quay` ($750 team-pooled).

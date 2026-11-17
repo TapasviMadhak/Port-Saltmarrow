@@ -279,8 +279,8 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 		local checklist = table.concat({
 			"FINAL STAGE · HOLD FISH PIER",
 			(if bossDefeated then "1" else "0") .. ":Defeat the Dockyard Titan",
-			(if rem == 0 then "1" else "0") .. string.format(":Clear Exfil Horde (%d left)", rem),
-			"0:Stay in Fish Pier Extraction Zone!",
+			(if rem == 0 then "1" else "0") .. string.format(":Clear the horde on the pier (%d left)", rem),
+			"0:Stay on the Fish Pier",
 		}, "|")
 		local bellPos = (GameState.get("ExfilBellPos") :: Vector3?) or Vector3.new(-36, 9, 155)
 		return stageText, missionText, "Exfil", checklist, bellPos, "Fish Pier Extraction Zone (Stay Near Bell!)"
@@ -288,14 +288,14 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 		return "FINAL STAGE: Evacuation complete! Escaped Port Saltmarrow!",
 			"EVACUATION COMPLETE!",
 			"Exfil",
-			"FINAL STAGE · ESCAPED|1:Lighthouse Lit|1:Dockyard Titan Defeated|1:Escaped Port Saltmarrow",
+			"FINAL STAGE · ESCAPED|1:Lit the Saltmarrow Light|1:Killed the Dockyard Titan|1:Escaped Port Saltmarrow",
 			Vector3.new(-36, 9, 155),
 			"Escaped Port Saltmarrow!"
 	elseif phase == "GameOver" then
 		return "MATCH OVER: Resetting Port Saltmarrow...",
 			"Match Over — Resetting Port Saltmarrow...",
 			"",
-			"MATCH OVER|0:Resetting Port Saltmarrow...",
+			"MATCH OVER|0:A new match starts in a moment",
 			Vector3.new(150, 8, 100),
 			"Match Resetting"
 	end
@@ -305,9 +305,9 @@ local function computeObjectiveState(leaving: Player?): (string, string, string,
 		local bellPos = (GameState.get("ExfilBellPos") :: Vector3?) or Vector3.new(-36, 9, 155)
 		local checklist = table.concat({
 			"FINAL STAGE · EVACUATION",
-			"1:Saltmarrow Lighthouse Ignited",
-			"1:Return to Fish Pier (Main Lobby)",
-			string.format("0:Ring Rescue Bell ($%d Team)", exCost),
+			"1:The Saltmarrow Light is lit",
+			"0:Go back to the Fish Pier",
+			string.format("0:Ring the pilot boat bell ($%d from the purse)", exCost),
 		}, "|")
 		return string.format("FINAL OBJECTIVE: Lighthouse Lit! Ring the Pilot Boat Bell on Fish Pier ($%d Team)!", exCost),
 			"Exfil Ready: Return to the Fish Pier [Main Lobby] & ring the Rescue Bell to Escape!",

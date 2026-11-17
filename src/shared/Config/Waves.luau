@@ -2,7 +2,8 @@
 -- Round scaling formulas.
 local Waves = {
 	FirstIntermission = 8,
-	IntermissionTime = 6, -- short breather; waves keep rolling until the team opens the next zone
+	IntermissionTime = 12, -- breather between waves; they keep rolling until the team opens the next zone
+	ObjectiveBreak = 30, -- longer window the first time a zone is cleared, to reach its objectives
 	BaseCount = 6,
 	CountPerRound = 2,
 	ExtraPlayerMultiplier = 0.55, -- each extra player adds 55% of the solo count
