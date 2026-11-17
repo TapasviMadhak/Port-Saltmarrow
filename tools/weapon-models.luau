@@ -1,5 +1,5 @@
 -- Builds the two weapon models the kits don't have, into ReplicatedStorage.WeaponModels (safe to rerun):
---   LMG             the AR-7 rifle reworked into a belt-fed gun: olive receiver, drum, shroud, bipod, carry handle
+--   LMG             the AR-7 rifle reworked into a drum-fed gun: olive receiver, drum, shroud, bipod
 --   StormglassLance brass-and-walnut storm gun with a glass coil chamber and a glowing core
 -- Both follow the kit convention WeaponVisual expects: PrimaryPart with HandleAttachment (grip) and
 -- TipAttachment (muzzle), barrel along the part's +Z. Parts carry FixedFinish so weapon-colors leaves them.
@@ -55,8 +55,8 @@ do
 	if mag then
 		mag:Destroy() -- the drum replaces the stick magazine
 	end
-	local OLIVE = Color3.fromRGB(74, 78, 54)
-	local DARK = Color3.fromRGB(50, 52, 46)
+	local OLIVE = Color3.fromRGB(92, 98, 64)
+	local DARK = Color3.fromRGB(70, 74, 60) -- worn olive-grey, not black
 	for _, d in m:GetDescendants() do
 		if d:IsA("MeshPart") then
 			d.TextureID = ""
@@ -80,11 +80,6 @@ do
 		part(m, root, "BipodLeg", CFrame.new(s * 0.1, 0.05, 1.55) * CFrame.Angles(math.rad(8), 0, 0), Vector3.new(0.06, 0.06, 1.1), DARK, Enum.Material.Metal)
 	end
 	part(m, root, "BipodClamp", CFrame.new(0, 0.12, 2.0), Vector3.new(0.3, 0.1, 0.14), DARK, Enum.Material.Metal)
-	-- carry handle
-	for _, z in { -0.05, 0.75 } do
-		part(m, root, "HandlePost", CFrame.new(0, 0.6, z), Vector3.new(0.07, 0.16, 0.07), DARK, Enum.Material.Metal)
-	end
-	part(m, root, "CarryHandle", CFrame.new(0, 0.7, 0.35), Vector3.new(0.09, 0.09, 0.9), DARK, Enum.Material.Metal)
 	m:ScaleTo(1.12)
 	m.Parent = folder
 end
