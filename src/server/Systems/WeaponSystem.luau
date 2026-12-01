@@ -1,7 +1,4 @@
--- Server-authoritative guns. The client predicts shots for feel; the server owns inventory, ammo,
--- fire rate and damage. Every FireWeapon is checked for: living shooter, owned weapon, not
--- reloading, ammo, fire interval, origin near the head, pellet count, unit directions inside the
--- weapon's spread cone. Hits are re-raycast on the server; the client never reports what it hit.
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +9,7 @@ local Signal = require(Shared.Signal)
 local Tags = require(Shared.Tags)
 local Types = require(Shared.Types)
 local Weapons = require(Shared.Config.Weapons)
+local Sounds = require(Shared.Config.Sounds)
 local WeaponVisual = require(Shared.WeaponVisual)
 local Perks = require(Shared.Config.Perks)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
@@ -22,17 +20,17 @@ local PlayerStateManager = require(script.Parent.PlayerStateManager)
 local ZombieAI = require(script.Parent.ZombieAI)
 local WaveManager = require(script.Parent.WaveManager)
 
-local MAX_ORIGIN_OFFSET = 8 -- studs between the client's shot origin and the server-side head
-local FIRE_TOLERANCE = 0.75 -- accept shots at 75% of the nominal interval (network jitter)
+local MAX_ORIGIN_OFFSET = 8
+local FIRE_SLACK = 0.07
+local FIRE_CARRY = 0.1
 local INSTA_KILL_TYPES = { Walker = true, Hellhound = true }
 
--- Visual length of each gun (held model + client viewmodel).
 local LENGTHS: { [string]: number } =
 	{ Pistol = 1.2, Shotgun = 3, SMG = 2, Rifle = 3, LMG = 3.5, Sniper = 4, PlasmaRay = 2.2 }
 
 local WeaponSystem = {}
 
-WeaponSystem.ZombieKilled = Signal.new() -- (player, zombie, headshot)
+WeaponSystem.ZombieKilled = Signal.new()
 
 type Slot = { id: string, mag: number, reserve: number, upgraded: boolean }
 type Inventory = {
@@ -151,7 +149,7 @@ local function updateHeldModel(player: Player)
 		return
 	end
 	visual.model.Name = "HeldWeapon"
-	-- held at the hip, barrel along the hand's forward axis
+
 	visual.place(hand.CFrame * CFrame.new(0, -0.2, -0.1))
 	for _, d in visual.model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -275,7 +273,8 @@ local function onFire(player: Player, origin: any, directions: any)
 		return
 	end
 	local now = os.clock()
-	if now - inv.lastFire < fireInterval(player, slot) * FIRE_TOLERANCE then
+	local due = inv.lastFire + fireInterval(player, slot)
+	if now < due - FIRE_SLACK then
 		return
 	end
 	local s = statsOf(slot)
@@ -295,8 +294,17 @@ local function onFire(player: Player, origin: any, directions: any)
 		end
 	end
 
-	inv.lastFire = now
+	inv.lastFire = if now - due < FIRE_CARRY then due else now
 	slot.mag -= 1
+
+	local shotSound = Sounds.Weapons[slot.id]
+	if shotSound then
+		for _, listener in Players:GetPlayers() do
+			if listener ~= player then
+				Net.fire(listener, "PlayCue", shotSound.Fire, head.Position)
+			end
+		end
+	end
 
 	rayParams.FilterDescendantsInstances = shotExclusions()
 	local hits: { [Model]: { damage: number, headshot: boolean } } = {}
@@ -333,8 +341,6 @@ local function onFire(player: Player, origin: any, directions: any)
 		sendState(player)
 	end
 end
-
--- ===== Public API (wall-buys, box, the upgrade station, power-ups, downed state) =====
 
 function WeaponSystem.getSlot(player: Player, weaponId: string): Slot?
 	local inv = inventories[player]
@@ -375,7 +381,6 @@ function WeaponSystem.isWeaponFull(player: Player, weaponId: string): boolean
 	return slot.mag >= magSize(slot) and slot.reserve >= maxReserve(slot)
 end
 
--- Gives a weapon (or refills it if already owned). Replaces the held gun when slots are full.
 function WeaponSystem.giveWeapon(player: Player, weaponId: string, upgraded: boolean?): boolean
 	local inv = inventories[player]
 	if not inv or not Weapons[weaponId] then
@@ -409,7 +414,6 @@ function WeaponSystem.refillWeapon(player: Player, weaponId: string): boolean
 	return true
 end
 
--- Max Ammo power-up: refills reserves (and magazines) for everyone.
 function WeaponSystem.refillAll()
 	for player, inv in inventories do
 		for _, slot in inv.slots do
@@ -427,7 +431,6 @@ function WeaponSystem.refillAll()
 	end
 end
 
--- Upgrade the held gun. Returns false if nothing is held or it is already upgraded.
 function WeaponSystem.upgradeCurrent(player: Player): boolean
 	local inv = inventories[player]
 	local slot = currentSlot(player)
@@ -443,7 +446,6 @@ function WeaponSystem.upgradeCurrent(player: Player): boolean
 	return true
 end
 
--- Drops slots beyond the player's capacity (e.g. after losing Pack Mule).
 function WeaponSystem.enforceSlotLimit(player: Player)
 	local inv = inventories[player]
 	if not inv then

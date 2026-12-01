@@ -1,5 +1,4 @@
--- Zone 4: LANTERN ROW (terrace Y=14) x[-120,200], z[-76,6]. Market street above the Quay:
--- Customs House, Apothecary, Clock Square, Wren's Bakery, the Seamen's Mission and Cooper's Yard.
+
 local Z = L.zone("Zone4_LanternRow")
 local M, C, H = L.M, L.C, L.H
 local ZONE = "4"
@@ -18,27 +17,24 @@ local function north(x: number, y: number, z: number): CFrame
 	return CFrame.lookAt(V(x, y, z), V(x, y, z - 20))
 end
 
--- ===== Ground =====
 L.pad(street, "RowPad", CFrame.new(40, 0, -37), Vector2.new(320, 86), ROW, M.Cobblestone, Color3.fromRGB(124, 120, 114), M.Cobblestone)
 L.box(street, "PavementN", CFrame.new(40, ROW + 0.2, -35), Vector3.new(320, 0.4, 6), M.Slate, H.stoneDark)
--- central gutter of darker setts
+
 L.box(street, "Gutter", CFrame.new(40, ROW + 0.02, -15), Vector3.new(316, 0.04, 1.4), M.Slate, H.stoneDark, { CanCollide = false })
--- terrace edge above the Quay: railings wherever no building backs onto it
-L.railing(street, V(-66, ROW, 5.4), V(-14, ROW, 5.4), "iron", 3.6) -- above the Fish Market roof
+
+L.railing(street, V(-66, ROW, 5.4), V(-14, ROW, 5.4), "iron", 3.6)
 L.wall(street, V(-121, ROW, 5.4), V(-117.4, ROW, 5.4), { height = 9, mat = M.Cobblestone, color = H.stone, noCornice = true }).Name = "EdgeWallW"
 L.wall(street, V(194, ROW, 5.4), V(200, ROW, 5.4), { height = 9, mat = M.Cobblestone, color = H.stone, noCornice = true }).Name = "EdgeWallE"
--- east edge above the boatyard (the Ropewalk Stairs come up at z[-36,-24])
+
 L.stoneWall(street, V(199.4, ROW, -38), V(199.4, ROW, -36.4), 3.4)
 L.stoneWall(street, V(199.4, ROW, -23.6), V(199.4, ROW, 5), 3.4)
--- west end: cliff wall north of Beacon Road
+
 L.wall(street, V(-119.4, ROW, -76), V(-119.4, ROW, -31), { height = 12, mat = M.Cobblestone, color = H.stoneDark, trimColor = H.stone }).Name = "WestRetainingWall"
 
--- short walls closing the slivers between buildings so there are no hidden dead-end pockets
 L.wall(street, V(136, ROW, -38.6), V(140, ROW, -38.6), { height = 12, mat = M.Cobblestone, color = H.stone, noCornice = true }).Name = "GapWall_Apothecary_Customs"
 L.wall(street, V(198, ROW, -38.6), V(200, ROW, -38.6), { height = 12, mat = M.Cobblestone, color = H.stone, noCornice = true }).Name = "GapWall_Customs_Edge"
 L.wall(street, V(-50.4, ROW, -75.4), V(-50.4, ROW, -71.6), { height = 12, mat = M.Cobblestone, color = H.stone, noCornice = true }).Name = "GapWall_Mission_Yard"
 
--- ===== Customs House: x[140,198], z[-76,-38] =====
 local customs = L.building(Z, {
 	name = "CustomsHouse",
 	center = V(169, ROW, -57),
@@ -74,7 +70,7 @@ L.cyl(customs, "Flagpole", CFrame.new(169, ROW + 36, -40), 0.5, 16, M.Metal, H.w
 L.box(customs, "Flag", CFrame.new(171.6, ROW + 41.6, -40), Vector3.new(5, 3, 0.1), M.Fabric, H.slateBlue, { CanCollide = false })
 L.wallLamp(customs, south(162, ROW + 9, -37.9))
 L.wallLamp(customs, south(176, ROW + 9, -37.9))
-do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upper balcony, and the strongroom
+do
 	local fy = ROW + 0.4
 	L.box(customs, "LongCounter", CFrame.new(160, fy + 1.9, -58), Vector3.new(30, 3.8, 2.6), M.WoodPlanks, C.woodDark)
 	L.box(customs, "LongCounterTop", CFrame.new(160, fy + 3.95, -58), Vector3.new(30.6, 0.3, 3.4), M.Marble, C.marble)
@@ -83,7 +79,7 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 		local lx = if x == 150 then 151.8 else x + 3.5
 		local lz = if x == 150 then -59.0 else -58
 		L.box(customs, "Ledger", CFrame.new(lx, fy + 4.225, lz), Vector3.new(2, 0.25, 1.3), M.Fabric, H.oxblood)
-		-- clerk desk & chair behind each teller grille
+
 		local desk = L.synty(customs, "Prop_ShopInterior_Desk_01", CFrame.lookAt(V(x, fy, -63.2), V(x, fy, -45)), { scale = 1.25 })
 		local dFallback = fy + (if desk then desk.Size.Y * 0.615 else 2.49)
 		L.fitMesh(customs, "Prop_ShopInterior_Chair_01", CFrame.lookAt(V(x, fy, -66), V(x, fy, -55)), Vector3.new(1.8, 3.4, 2), "ClerkChair")
@@ -107,9 +103,9 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 			L.cyl(sc, "ScalePan", CFrame.new(146 + sx, fy + 4.88, -58), 0.72, 0.10, M.Metal, H.brass, { CanCollide = false })
 		end
 	end
-	-- public hall waiting benches, potted plants, runner rug, chandeliers & framed harbour proclamations
+
 	L.rug(customs, CFrame.new(160, fy, -49), Vector2.new(24, 9), H.oxblood)
-	L.fitMesh(customs, "Prop_Bench_01", CFrame.lookAt(V(182, fy, -41.2), V(182, fy, -55)), Vector3.new(6.2, 3.0, 2.4), "WaitingBench") -- beside the door, not in it
+	L.fitMesh(customs, "Prop_Bench_01", CFrame.lookAt(V(182, fy, -41.2), V(182, fy, -55)), Vector3.new(6.2, 3.0, 2.4), "WaitingBench")
 	L.fitMesh(customs, "Prop_PotPlant_02", CFrame.new(144, fy, -41), Vector3.new(2.4, 4.6, 2.4), "HallPlant")
 	L.fitMesh(customs, "Prop_PotPlant_02", CFrame.new(193, fy, -41), Vector3.new(2.4, 4.6, 2.4), "HallPlantE")
 	L.fitMesh(customs, "Prop_Candle_Chandelier_02", CFrame.new(156, fy + 16.5, -50), Vector3.new(5.2, 5.4, 5.2), "LongRoomChandelierW")
@@ -124,13 +120,13 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 	end
 	L.barrels(customs, CFrame.new(145, fy, -68), 3)
 	for i = 0, 2 do
-		L.box(customs, "RecordShelf", CFrame.new(142.4, fy + 5, -64 + i * 7), Vector3.new(1.6, 10, 6), M.WoodPlanks, C.woodDark)
+		L.box(customs, "RecordShelf", CFrame.new(142.4, fy + 5, -65.4 + i * 6.4), Vector3.new(1.6, 10, 6), M.WoodPlanks, C.woodDark)
 		L.fitMesh(customs, "Prop_Bookcase_01", CFrame.lookAt(V(145.6 + i * 6, fy, -73.8), V(145.6 + i * 6, fy, -55)), Vector3.new(4.8, 6.4, 2.2), "ArchiveCase")
 	end
 	L.hangLamp(customs, V(156, ROW + 12.4, -50), 2.4)
 	L.hangLamp(customs, V(176, ROW + 12.4, -50), 2.4)
 	L.hangLamp(customs, V(169, ROW + 20, -46), 2.2)
-	-- strongroom: x[180,196.8], z[-74.8,-60]
+
 	L.wall(customs, V(180, fy, -60), V(196.8, fy, -60), { height = 12.1, thickness = 1.4, mat = M.Concrete, color = H.stoneDark, noCornice = true, openings = { { at = 8, w = 5, h = 8 } } }).Name = "StrongroomS"
 	L.wall(customs, V(180, fy, -74.8), V(180, fy, -60), { height = 12.1, thickness = 1.4, mat = M.Concrete, color = H.stoneDark, noCornice = true }).Name = "StrongroomW"
 	local vault = L.model(nodes, "StrongroomDoor")
@@ -158,7 +154,6 @@ do -- interior, floor Y=14.4: the Long Room, clerks' desks, archive gallery, upp
 	L.node(nodes, "AmmoCache_Customs", CFrame.new(172, fy + 1.3, -72.6), Vector3.new(4, 2.6, 3), M.Metal, H.seaGreen, "AmmoCache", { ZoneId = ZONE })
 end
 
--- ===== Apothecary (boarded; zombies break out): x[96,136], z[-62,-38] =====
 local apoth = L.building(Z, {
 	name = "Apothecary",
 	center = V(116, ROW, -50),
@@ -179,7 +174,7 @@ local apoth = L.building(Z, {
 L.gable(apoth, "Roof", CFrame.new(116, ROW + 19, -50), Vector2.new(40, 24), 8, M.Slate, H.roofTile)
 L.board(apoth, south(116, ROW + 10.4, -37.7), "PELLOW  APOTHECARY", 18)
 L.hangSign(apoth, south(100, ROW + 11, -37.9), "REMEDIES", Color3.fromRGB(170, 230, 190))
-do -- shelves of coloured bottles glowing behind the windows
+do
 	local fy = ROW + 0.4
 	for _, x in { 102, 130 } do
 		L.box(apoth, "BottleShelf", CFrame.new(x, fy + 4, -44), Vector3.new(8, 8, 1.2), M.WoodPlanks, C.woodDark)
@@ -210,7 +205,6 @@ do -- shelves of coloured bottles glowing behind the windows
 end
 L.barricade(spawns, "Barricade_Apothecary", V(116, ROW, -38.5), V(0, 0, -1), 5, ZONE)
 
--- ===== Clock Square: x[52,96], z[-76,-38] =====
 L.wall(street, V(52, ROW, -75.4), V(96, ROW, -75.4), { height = 12, mat = M.Cobblestone, color = H.stone, trimColor = H.cream }).Name = "SquareBackWall"
 L.wall(street, V(52.6, ROW, -75), V(52.6, ROW, -62), { height = 12, mat = M.Cobblestone, color = H.stone, trimColor = H.cream }).Name = "SquareWallW"
 L.wall(street, V(95.4, ROW, -75), V(95.4, ROW, -62), { height = 12, mat = M.Cobblestone, color = H.stone, trimColor = H.cream }).Name = "SquareWallE"
@@ -233,7 +227,7 @@ do
 		L.box(tower, "HourHand", face * CFrame.new(0.9, 0.9, -7.7) * CFrame.Angles(0, 0, math.rad(-45)), Vector3.new(0.4, 2.6, 0.1), M.Metal, H.tar, { CanCollide = false })
 		L.box(tower, "MinuteHand", face * CFrame.new(0, 1.6, -7.7), Vector3.new(0.3, 3.4, 0.1), M.Metal, H.tar, { CanCollide = false })
 	end
-	-- belfry: four corner posts, louvres, pyramid cap
+
 	for _, c in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
 		L.box(tower, "BelfryPost", CFrame.new(tx + c[1] * 5.4, ROW + 50, tz + c[2] * 5.4), Vector3.new(2, 7, 2), M.Cobblestone, H.stone)
 	end
@@ -256,7 +250,7 @@ do
 	towerLight.Range = 40
 	towerLight.Brightness = 0.8
 	towerLight.Parent = tower:FindFirstChild("ClockFace")
-	-- door (sealed) and the fuse niche at the base
+
 	L.box(tower, "TowerDoor", CFrame.new(tx, ROW + 6.6, tz + 6.6), Vector3.new(4.4, 7.4, 0.4), M.WoodPlanks, C.woodDark)
 	L.box(tower, "TowerDoorArch", CFrame.new(tx, ROW + 10.7, tz + 6.7), Vector3.new(5.6, 0.8, 0.6), M.Concrete, H.cream)
 	L.box(tower, "TowerSteps", CFrame.new(tx, ROW + 1.5, tz + 9.6), Vector3.new(7, 3, 2.4), M.Cobblestone, H.stoneDark)
@@ -276,7 +270,6 @@ end
 L.lantern(props, V(62, ROW, -56), true)
 L.lantern(props, V(86, ROW, -56))
 
--- ===== Wren's Bakery (boarded; zombies break out): x[8,52], z[-62,-38] =====
 local bakery = L.building(Z, {
 	name = "WrensBakery",
 	center = V(30, ROW, -50),
@@ -328,7 +321,7 @@ do
 		end
 	end
 	L.box(bakery, "Oven", CFrame.new(30, fy + 4, -59), Vector3.new(10, 8, 3), M.Brick, C.brickDark)
-	-- Baker's wooden peel & iron hearth rake leaning cleanly beside the brick oven
+
 	do
 		local peel = L.model(bakery, "BakersPeel")
 		local pcf = CFrame.new(25.8, fy, -56.4) * CFrame.Angles(math.rad(-12), 0.1, 0)
@@ -347,7 +340,6 @@ do
 end
 L.barricade(spawns, "Barricade_Bakery", V(30, ROW, -38.5), V(0, 0, -1), 5, ZONE)
 
--- ===== Seamen's Mission (enterable): x[-50,8], z[-72,-38] =====
 local mission = L.building(Z, {
 	name = "SeamensMission",
 	center = V(-21, ROW, -55),
@@ -365,13 +357,13 @@ local mission = L.building(Z, {
 })
 L.gable(mission, "Roof", CFrame.new(-21, ROW + 18, -55), Vector2.new(58, 34), 10, M.Slate, H.roofSlate)
 L.board(mission, south(-21, ROW + 12.4, -37.7), "SEAMEN'S MISSION  &  REFUGE", 26, H.tar, H.whitewash)
--- little bell-cote over the door
+
 L.box(mission, "BellCote", CFrame.new(-21, ROW + 30, -40), Vector3.new(5, 6, 3), M.WoodPlanks, H.whitewash)
 L.cyl(mission, "MissionBell", CFrame.new(-21, ROW + 29.4, -39.4), 1.8, 1.8, M.Metal, H.brass)
 L.box(mission, "BellCoteCap", CFrame.new(-21, ROW + 33.4, -40), Vector3.new(6.4, 0.8, 4.4), M.Slate, H.roofSlate)
 L.wallLamp(mission, south(-27, ROW + 9, -37.9))
 L.wallLamp(mission, south(-15, ROW + 9, -37.9))
-do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lectern, curtains
+do
 	local fy = ROW + 0.4
 	for _, p in { { -38, -48 }, { -38, -60 }, { -24, -62 } } do
 		L.tableSet(mission, CFrame.new(p[1], fy, p[2]))
@@ -402,7 +394,7 @@ do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lec
 	L.fitMesh(mission, "Prop_Candle_Stand_01", CFrame.new(5.6, fy, -66), Vector3.new(2.0, 5.2, 2.0), "ChapelStand")
 	L.cyl(mission, "Stove", CFrame.new(-44, fy + 2, -68), 3.4, 4, M.Metal, H.iron)
 	L.cyl(mission, "StoveFlue", CFrame.new(-44, fy + 10, -68), 0.9, 12, M.Metal, H.iron)
-	-- Detailed upright Piano with keyboard, pedals, music stand, candle sconces & stool
+
 	do
 		local pm = L.model(mission, "Piano")
 		local pc = CFrame.new(-46.6, fy, -52)
@@ -412,7 +404,7 @@ do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lec
 		for _, sz in { -3.6, 3.6 } do
 			L.box(pm, "Leg", pc * CFrame.new(1.85, 1.35, sz), Vector3.new(0.35, 2.7, 0.4), M.WoodPlanks, C.woodDark)
 		end
-		-- White keys + raised black sharps
+
 		for k = 0, 23 do
 			local kz = -3.45 + k * 0.30
 			L.box(pm, "WhiteKey", pc * CFrame.new(1.65, 2.97, kz), Vector3.new(0.85, 0.1, 0.26), M.SmoothPlastic, H.cream, { CanCollide = false })
@@ -420,7 +412,7 @@ do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lec
 				L.box(pm, "BlackKey", pc * CFrame.new(1.42, 3.04, kz + 0.15), Vector3.new(0.50, 0.12, 0.14), M.SmoothPlastic, H.tar, { CanCollide = false })
 			end
 		end
-		-- Music stand + open sheet music + twin brass candle sconces + foot pedals
+
 		L.box(pm, "MusicStand", pc * CFrame.new(1.25, 3.65, 0) * CFrame.Angles(0, 0, math.rad(14)), Vector3.new(0.1, 1.1, 2.8), M.WoodPlanks, C.wood, { CanCollide = false })
 		L.box(pm, "SheetMusic", pc * CFrame.new(1.30, 3.70, 0) * CFrame.Angles(0, 0, math.rad(14)), Vector3.new(0.06, 0.9, 1.7), M.Fabric, H.cream, { CanCollide = false })
 		for _, sz in { -2.4, 2.4 } do
@@ -430,7 +422,7 @@ do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lec
 		for _, pz in { -0.45, 0.45 } do
 			L.box(pm, "Pedal", pc * CFrame.new(1.32, 0.16, pz) * CFrame.Angles(0, 0, math.rad(-10)), Vector3.new(0.45, 0.12, 0.18), M.Metal, H.brass, { CanCollide = false })
 		end
-		-- Piano stool
+
 		local sc = pc * CFrame.new(3.2, 0, 0)
 		L.cyl(pm, "StoolTop", sc * CFrame.new(0, 1.85, 0), 1.8, 0.32, M.Fabric, H.oxblood)
 		L.cyl(pm, "StoolRim", sc * CFrame.new(0, 1.66, 0), 1.7, 0.16, M.WoodPlanks, C.woodDark)
@@ -452,7 +444,6 @@ do -- interior: soup kitchen, cots with chests & partitions, reading lounge, lec
 	L.node(nodes, "LootChest_Mission", CFrame.new(5, fy + 1, -42), Vector3.new(2.6, 2, 4), M.WoodPlanks, H.oxblood, "LootChest", { ZoneId = ZONE })
 end
 
--- ===== Cooper's Yard: x[-119,-50], z[-76,-38] (open yard, workshop shed) =====
 L.wall(street, V(-119, ROW, -75.4), V(-50, ROW, -75.4), { height = 12, mat = M.Cobblestone, color = H.stoneDark, trimColor = H.stone }).Name = "YardBackWall"
 L.wall(street, V(-119, ROW, -38), V(-50.6, ROW, -38), { height = 7, thickness = 0.8, mat = M.WoodPlanks, color = H.tar, trimColor = H.driftwood, noCornice = true, openings = { { at = 40, w = 16, h = 7 } } }).Name = "YardFence"
 L.board(street, south(-79, ROW + 10.6, -37.6), "T. HOSKEN  COOPER", 14)
@@ -490,29 +481,27 @@ end
 L.barrels(props, CFrame.new(-64, ROW + 0.12, -66), 9)
 L.barrels(props, CFrame.new(-86, ROW + 0.12, -70), 6)
 L.barrels(props, CFrame.new(-58, ROW + 0.12, -46), 3)
-for i = 0, 4 do -- cask racks: barrels on their sides
+for i = 0, 4 do
 	L.cyl(props, "RackedCask", CFrame.new(-76 + i * 3, ROW + 1.6, -48) * CFrame.Angles(math.rad(90), 0, 0), 2.8, 3.8, M.WoodPlanks, C.woodDark)
 end
 L.box(props, "CaskRack", CFrame.new(-70, ROW + 0.2, -48), Vector3.new(16, 0.4, 4.4), M.WoodPlanks, C.wood)
-for i = 0, 3 do -- stacked timber
+for i = 0, 3 do
 	L.box(props, "TimberStack", CFrame.new(-90, ROW + 0.5 + i * 0.9, -48 + (i % 2) * 0.4), Vector3.new(3, 0.8, 12), M.WoodPlanks, C.wood:Lerp(H.driftwood, i / 4))
 end
 L.lantern(props, V(-90, ROW, -42))
 L.lantern(props, V(-56, ROW, -72), true)
 
--- ===== Beacon Road gate (to Beacon Head) at the west end =====
 L.barrier(nodes, "Barrier_Row_to_BeaconHead", L.frameAlong(V(-126, ROW + 1.2, -20), V(0, 0, 1)), 20, 0, ZONE, "6", { signText = "LIGHTHOUSE KEY", requiredKey = "Key_Lighthouse", doorLabel = "Beacon Road Gate (To Lighthouse)" })
 L.fingerPost(props, V(-112, ROW, -8), V(-200, ROW, -20), "BEACON HEAD")
 L.fingerPost(props, V(-112, ROW, -33), V(100, ROW, -30), "LANTERN ROW")
 
--- ===== Street dressing =====
 for _, x in { -100, -60, -20, 20, 60, 100, 140, 180 } do
 	L.lantern(props, V(x, ROW + 0.4, -34.4), x == -20 or x == 100)
 end
 for _, x in { -106, -74, 30, 110, 170 } do
 	L.lantern(props, V(x, ROW, 3))
 end
--- festival bunting strung across the street between facing lamps and facades
+
 local buntingColors = { H.oxblood, H.mustard, H.slateBlue, H.seaGreen, H.cream }
 local function bunting(a: Vector3, b: Vector3)
 	L.rope(props, a, b, 1.6, 0.14)
@@ -528,7 +517,7 @@ for _, x in { 0, 40, 104, 150 } do
 	bunting(V(x, ROW + 10.5, -37.4), V(x + 6, ROW + 8.6, 5.6))
 end
 bunting(V(60, ROW + 12.4, -56), V(86, ROW + 12.4, -56))
--- market stalls down the middle of the Row
+
 local stallColors = { H.oxblood, H.slateBlue, H.mustard, H.seaGreen }
 for i, p in { { -30, -10, 0 }, { -6, -22, 180 }, { 24, -10, 0 }, { 50, -22, 180 }, { 104, -10, 0 }, { 128, -22, 180 }, { 160, -10, 0 } } do
 	L.stall(props, CFrame.new(p[1], ROW, p[2]) * CFrame.Angles(0, math.rad(p[3]), 0), stallColors[i % 4 + 1], ({ Color3.fromRGB(176, 128, 74), Color3.fromRGB(150, 168, 176), Color3.fromRGB(150, 60, 50), Color3.fromRGB(100, 140, 80) })[i % 4 + 1])
@@ -544,7 +533,7 @@ L.wreck(props, "Veh_Car_Small", CFrame.new(76, ROW, -18) * CFrame.Angles(0, math
 L.wreck(props, "Veh_Car_Taxi", CFrame.new(-70, ROW, -14) * CFrame.Angles(0, math.rad(-20), 0), false)
 L.synty(props, "Prop_ParkBench", CFrame.new(20, ROW, 3.4) * CFrame.Angles(0, math.rad(180), 0))
 L.synty(props, "Prop_ParkBench", CFrame.new(150, ROW, 3.4) * CFrame.Angles(0, math.rad(180), 0))
--- back doors, bins and washing lines along the south side (rear of the Quay buildings)
+
 for _, x in { -100, -84, 4, 30, 56, 104, 124, 160, 184 } do
 	L.box(props, "BackDoor", CFrame.new(x, ROW + 4, 5.9), Vector3.new(4, 8, 0.3), M.WoodPlanks, C.woodDark)
 	L.box(props, "BackDoorStep", CFrame.new(x, ROW + 0.25, 4.8), Vector3.new(5, 0.5, 2), M.Concrete, C.concreteDark)
@@ -556,20 +545,19 @@ end
 for _, x in { -96, 110, 166 } do
 	L.wallLamp(props, north(x, ROW + 8.4, 5.8))
 end
-for _, seg in { { 100, 132 }, { 156, 190 } } do -- washing lines
+for _, seg in { { 100, 132 }, { 156, 190 } } do
 	L.rope(props, V(seg[1], ROW + 8.6, 5), V(seg[2], ROW + 8.6, 5), 0.8, 0.12)
 	for i = 1, 4 do
 		local x = seg[1] + (seg[2] - seg[1]) * i / 5
 		L.box(props, "Washing", CFrame.new(x, ROW + 6.6, 5), Vector3.new(2.6, 2.8, 0.08), M.Fabric, ({ H.cream, H.slateBlue, H.whitewash, H.oxblood })[i], { CanCollide = false })
 	end
 end
--- horse trough and pump by the Mission
+
 L.box(props, "Trough", CFrame.new(-56, ROW + 1.1, -33), Vector3.new(3, 2.2, 8), M.Cobblestone, H.stoneDark)
 L.box(props, "TroughWater", CFrame.new(-56, ROW + 2, -33), Vector3.new(2.2, 0.3, 7.2), M.Glass, Color3.fromRGB(50, 70, 80), { Transparency = 0.3, CanCollide = false })
 L.cyl(props, "Pump", CFrame.new(-56, ROW + 3, -38.4), 0.8, 6, M.Metal, H.iron)
 L.box(props, "PumpHandle", CFrame.new(-56, ROW + 5, -37.2) * CFrame.Angles(math.rad(30), 0, 0), Vector3.new(0.3, 0.3, 3), M.Metal, H.iron)
 
--- ===== Spawns =====
 L.groundSpawn(spawns, "GroundSpawn_CoopersYard_W", V(-94, ROW + 0.1, -68), ZONE)
 L.groundSpawn(spawns, "GroundSpawn_CoopersYard_E", V(-58, ROW + 0.1, -58), ZONE)
 L.groundSpawn(spawns, "GroundSpawn_ClockSquare", V(74, ROW + 0.1, -71), ZONE)

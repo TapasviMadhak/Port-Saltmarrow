@@ -1,8 +1,5 @@
 --!strict
--- Healing supplies. Each player carries Bandages and FirstAid (player attributes, server-owned), starts a
--- match with PlayerConfig.Supplies[kind].Start, and uses one with Q / E (the "UseHeal" remote): it takes
--- UseTime seconds, then heals Heal * MaxHealth. MedSupply crates on the map hand out one at a time and
--- refill after PlayerConfig.SupplyRestock seconds.
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -49,7 +46,7 @@ local function useHeal(player: Player, kind: any)
 		return
 	end
 	if (player:GetAttribute("HealingUntil") :: number? or 0) > workspace:GetServerTimeNow() then
-		return -- already healing
+		return
 	end
 	if count(player, kind) <= 0 then
 		Net.fire(player, "Notify", `No {string.lower(cfg.Name)}s left. Supply crates restock around the map.`, "Error")
@@ -71,7 +68,7 @@ local function useHeal(player: Player, kind: any)
 		player:SetAttribute("HealingUntil", 0)
 		local hum = PlayerStateManager.getHumanoid(player)
 		if not hum or not PlayerStateManager.isTargetable(player) then
-			return -- went down mid-use: the supply is not spent
+			return
 		end
 		player:SetAttribute(kind, count(player, kind) - 1)
 		hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * cfg.Heal)
@@ -109,6 +106,7 @@ local function setupCrate(inst: Instance)
 			return
 		end
 		player:SetAttribute(kind, count(player, kind) + 1)
+		Net.fire(player, "PlayCue", "Supply")
 		prompt.Enabled = false
 		inst:SetAttribute("Stocked", false)
 		task.delay(PlayerConfig.SupplyRestock, function()
@@ -121,7 +119,7 @@ local function setupCrate(inst: Instance)
 	inst:SetAttribute("Stocked", true)
 end
 
-SupplyManager.use = useHeal -- DevCommands "use <Bandage|FirstAid>"
+SupplyManager.use = useHeal
 
 function SupplyManager.init()
 	Players.PlayerAdded:Connect(resetPlayer)

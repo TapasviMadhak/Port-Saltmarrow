@@ -1,5 +1,4 @@
--- Zone 1: FERRY PIER (spawn). The ferry "Marigold" lies alongside a timber pier (deck Y=4) with the
--- Ferry Terminal waiting hall. A storm barrier at the pier head leads to the Quay (zone 2).
+
 local Z = L.zone("Zone1_FerryPier")
 local M, C, H = L.M, L.C, L.H
 local ZONE = "1"
@@ -11,10 +10,8 @@ local function V(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
 end
 
--- ===== Pier: x[128,172], z[70,180] =====
 L.pier(Z, "FerryPier", V(150, Q, 70), V(150, Q, 180), 44)
 
--- pier-head fence and gate (door to the Quay)
 for _, seg in { { 128, 140.5 }, { 159.5, 172 } } do
 	L.wall(Z, V(seg[1], Q, 80), V(seg[2], Q, 80), { height = 9, thickness = 0.8, mat = M.WoodPlanks, color = H.tar, trimColor = H.driftwood }).Name = "PierHeadFence"
 end
@@ -26,7 +23,6 @@ L.box(Z, "GateBeam", CFrame.new(150, Q + 15.6, 80), Vector3.new(23, 1, 1), M.Woo
 L.board(Z, CFrame.lookAt(V(150, Q + 17.6, 80.3), V(150, Q + 17.6, 120)), "PORT SALTMARROW FERRY", 20)
 L.board(Z, CFrame.lookAt(V(150, Q + 17.6, 79.7), V(150, Q + 17.6, 40)), "TO THE FERRY", 14)
 
--- ===== Ferry Terminal: x[128,156], z[110,160] =====
 local hall = L.building(Z, {
 	name = "FerryTerminal",
 	center = V(142, Q, 135),
@@ -52,7 +48,7 @@ L.board(hall, CFrame.lookAt(V(142, Q + 11.6, 109.7), V(142, Q + 11.6, 90)), "TIC
 L.wallLamp(hall, CFrame.lookAt(V(156.2, Q + 9.6, 117), V(170, Q + 9.6, 117)))
 L.wallLamp(hall, CFrame.lookAt(V(156.2, Q + 9.6, 153), V(170, Q + 9.6, 153)))
 L.wallLamp(hall, CFrame.lookAt(V(147.5, Q + 9.6, 109.8), V(147.5, Q + 9.6, 90)))
--- interior: panelled ticket booth, waiting benches, stove with hearth, luggage shelves, curtains & posters
+
 local fy = Q + 0.4
 local booth = L.model(hall, "TicketBooth")
 L.box(booth, "BoothCounter", CFrame.new(134, fy + 1.9, 152), Vector3.new(9, 3.8, 1.2), M.WoodPlanks, C.woodDark)
@@ -91,7 +87,7 @@ for _, z in { 117, 124, 131, 138 } do
 		L.box(hall, "BenchEnd", CFrame.new(x, fy + 1.6, z + 0.2), Vector3.new(0.4, 3.2, 2), M.Metal, H.iron)
 	end
 end
--- pot-belly stove with brick hearth plate, coal bucket, and flue
+
 L.box(hall, "StoveHearth", CFrame.new(150, fy + 0.12, 144), Vector3.new(5.2, 0.24, 5.2), M.Slate, H.stoneDark)
 L.cyl(hall, "Stove", CFrame.new(150, fy + 1.9, 144), 3, 3.6, M.Metal, H.iron)
 L.cyl(hall, "StoveFlue", CFrame.new(150, fy + 8.4, 144), 0.8, 10, M.Metal, H.iron)
@@ -102,7 +98,7 @@ emberLight.Color = Color3.fromRGB(255, 140, 70)
 emberLight.Range = 14
 emberLight.Brightness = 1.2
 emberLight.Parent = ember
--- baggage rack & abandoned luggage
+
 L.synty(hall, "Prop_ShopInterior_Shelf_01", CFrame.lookAt(V(153.2, fy, 117), V(135, fy, 117)), { scale = 1.3 })
 L.fitMesh(hall, "Prop_PotPlant_02", CFrame.new(131.4, fy, 113), Vector3.new(2.2, 4.4, 2.2), "LobbyPlant")
 for i, p in { { 146, 118, 0.3 }, { 148.5, 119.5, -0.5 }, { 147, 121.5, 1.1 }, { 151, 131, 0.2 }, { 133, 142, 0.7 }, { 152, 151, -0.3 } } do
@@ -138,24 +134,22 @@ L.crate(hall, CFrame.new(151, fy + 0.95, 125), 2.2)
 L.crate(hall, CFrame.new(151, fy + 0.95, 127.4) * CFrame.Angles(0, 0.3, 0), 2)
 L.hangLamp(hall, V(142, Q + 14, 122), 3)
 L.hangLamp(hall, V(142, Q + 14, 146), 3)
--- clock above the north door
+
 L.cyl(hall, "HallClock", CFrame.new(142, fy + 11, 111.2) * CFrame.Angles(math.rad(90), 0, 0), 3, 0.4, M.Metal, H.cream)
 L.box(hall, "ClockHand", CFrame.new(142, fy + 11.5, 111.45), Vector3.new(0.15, 1.2, 0.1), M.Metal, H.tar)
 
 L.wallBuy(nodes, CFrame.lookAt(V(129.55, fy + 5.6, 143), V(140, fy + 5.6, 143)), "Pistol", 500, ZONE)
 L.perk(nodes, CFrame.lookAt(V(142, fy, 157), V(142, fy, 140)), "SecondWind", 1500, Color3.fromRGB(80, 150, 220), ZONE)
 
--- ===== The ferry MARIGOLD: curved hull x[176,214], z[96,186], main deck Y=7 =====
 local ferry = L.model(Z, "Ferry_Marigold")
 local DK = 7
-local fc = CFrame.lookAt(V(195, 0, 141), V(195, 0, 0)) -- LookVector north = bow (-Z)
+local fc = CFrame.lookAt(V(195, 0, 141), V(195, 0, 0))
 local hullH = 11
 local draft = hullH - (DK - 0.4)
 local FP = function(x: number, y: number, z: number): Vector3
 	return (fc * CFrame.new(x, y, z)).Position
 end
 
--- 11 hull stations across 90 studs (stem -45 -> stern +45), full R=19 across gangway midbody
 local fStations = {}
 do
 	local ts = { 0, 0.04, 0.10, 0.18, 0.28, 0.45, 0.65, 0.80, 0.89, 0.96, 1.0 }
@@ -177,7 +171,6 @@ do
 	end
 end
 
--- Solid hull + walkable deck slabs across every station
 for i = 1, #fStations - 1 do
 	local a, b = fStations[i], fStations[i + 1]
 	L.hullSlice(ferry, "Hull", fc, DK - 0.4 - hullH / 2, hullH, a.z, a.w * 0.97, b.z, b.w * 0.97, M.Metal, H.tar)
@@ -185,13 +178,12 @@ for i = 1, #fStations - 1 do
 	L.hullSlice(ferry, "BootStripe", fc, 0.4, 0.8, a.z, a.w * 0.99 + 0.1, b.z, b.w * 0.99 + 0.1, M.Metal, H.oxblood)
 	L.hullSlice(ferry, "Deck", fc, DK - 0.2, 0.4, a.z, a.w - 0.2, b.z, b.w - 0.2, M.WoodPlanks, H.deck)
 end
--- Rounded cruiser stern counter closing aft of z=+34
+
 local fStern = fStations[#fStations]
 L.cyl(ferry, "HullStern", fc * CFrame.new(0, DK - 0.4 - hullH / 2, 34), fStern.w * 2, hullH, M.Metal, H.tar)
 L.cyl(ferry, "DeckStern", fc * CFrame.new(0, DK - 0.2, 34), fStern.w * 2 - 0.4, 0.4, M.WoodPlanks, H.deck)
 L.cyl(ferry, "SternBand", fc * CFrame.new(0, DK - 1.4, 34), fStern.w * 2 + 0.16, 1.6, M.Metal, H.whitewash)
 
--- Flared curved bow bulwark plates, continuous steel rubbing belting & raked stem post
 for _, s in { -1, 1 } do
 	for i = 1, #fStations - 1 do
 		local a, b = fStations[i], fStations[i + 1]
@@ -209,7 +201,7 @@ for _, s in { -1, 1 } do
 			L.box(ferry, "BowBulwark", CFrame.lookAt((ba + bb) / 2, bb) * CFrame.Angles(0, 0, s * math.rad(-12)), Vector3.new(0.45, 2.2, (bb - ba).Magnitude + 0.2), M.Metal, H.tar)
 		end
 	end
-	-- Hull portholes & anchor hawsepipes
+
 	for _, pz in { 118, 128, 140, 152, 164, 174 } do
 		local sideX = if s < 0 then 176.0 else 214.0
 		L.cyl(ferry, "HullPortholeRim", CFrame.new(sideX, DK - 2.6, pz) * CFrame.Angles(0, 0, math.rad(90)), 1.5, 0.25, M.Metal, H.brass, { CanCollide = false })
@@ -220,7 +212,6 @@ end
 L.rod(ferry, "StemLower", FP(0, -draft + 1, -42.5), FP(0, 2.0, -44.4), 0.9, M.Metal, H.tar)
 L.rod(ferry, "StemUpper", FP(0, 2.0, -44.4), FP(0, DK + 2.4, -45.6), 0.8, M.Metal, H.tar)
 
--- Deck rails following the curved bow & rounded stern counter (keeping gangway gap z[125.4,134.6])
 L.railing(ferry, V(176.6, DK, 116), V(176.6, DK, 125.4), "iron", 3.6)
 L.railing(ferry, V(176.6, DK, 134.6), V(176.6, DK, 173), "iron", 3.6)
 L.railing(ferry, V(213.4, DK, 116), V(213.4, DK, 173), "iron", 3.6)
@@ -241,7 +232,7 @@ for i = 8, #fStations - 1 do
 	end
 end
 L.railing(ferry, FP(-fStern.w + 0.5, DK, 44.5), FP(fStern.w - 0.5, DK, 44.5), "iron", 3.6)
--- Invisible overboard containment guards around ferry deck, curved bow, and curved stern
+
 L.box(ferry, "FerrySideGuard", CFrame.new(176.4, DK + 4.5, 110.75), Vector3.new(0.8, 10, 29.5), M.SmoothPlastic, Color3.new(), { Transparency = 1, CanQuery = false })
 L.box(ferry, "FerrySideGuard", CFrame.new(176.4, DK + 4.5, 159.25), Vector3.new(0.8, 10, 49.5), M.SmoothPlastic, Color3.new(), { Transparency = 1, CanQuery = false })
 L.box(ferry, "FerrySideGuard", CFrame.new(213.6, DK + 4.5, 140), Vector3.new(0.8, 10, 88), M.SmoothPlastic, Color3.new(), { Transparency = 1, CanQuery = false })
@@ -271,7 +262,6 @@ end
 addRimGuard(FP(-fStern.w + 0.5, DK, 44.5), FP(fStern.w - 0.5, DK, 44.5))
 L.board(ferry, CFrame.lookAt(V(175.8, 4.4, 166), V(150, 4.4, 166)), "MARIGOLD", 12, H.whitewash, H.tar)
 
--- passenger saloon x[184,206], z[136,170]
 local saloon = L.building(ferry, {
 	name = "Saloon",
 	center = V(195, DK, 153),
@@ -312,7 +302,6 @@ L.rug(saloon, CFrame.new(195, DK + 0.4, 153), Vector2.new(4.2, 24), H.oxblood)
 L.hangLamp(saloon, V(195, DK + 10, 146), 1.2, nil, 20)
 L.hangLamp(saloon, V(195, DK + 10, 160), 1.2, nil, 20)
 
--- boat deck (saloon roof, Y=18): detailed facetted bridge pilothouse, bridge wings, funnel, cowls, lifeboats
 local RD = DK + 11
 L.box(ferry, "WheelhouseCoaming", CFrame.new(195, RD + 0.7, 142), Vector3.new(13.6, 1.4, 9.2), M.Metal, H.slateBlue)
 L.box(ferry, "WheelhouseBack", CFrame.new(195, RD + 3.6, 146.2), Vector3.new(13.4, 6.8, 0.6), M.Metal, H.whitewash)
@@ -334,7 +323,7 @@ for _, mx in { -4, -1.35, 1.35, 4 } do
 end
 L.box(ferry, "WheelhouseVisor", CFrame.new(195, RD + 6.7, 136.6) * CFrame.Angles(math.rad(12), 0, 0), Vector3.new(14.8, 0.25, 2.0), M.Metal, H.slateBlue)
 L.box(ferry, "WheelhouseRoof", CFrame.new(195, RD + 7.2, 142), Vector3.new(15.2, 0.5, 10.6), M.Metal, H.slateBlue)
--- Bridge interior helm, binnacle, roof searchlight & horn
+
 L.fitMesh(ferry, "Veh_Steering_Wheel_01", CFrame.new(195, RD + 4.2, 139.5) * CFrame.Angles(math.rad(-20), 0, 0), Vector3.new(2.2, 2.2, 2.2), "BridgeHelm")
 L.cyl(ferry, "BinnacleStand", CFrame.new(195, RD + 2.2, 139.2), 1.0, 3.2, M.Metal, H.brass, { CanCollide = false })
 L.cyl(ferry, "Telegraph", CFrame.new(197.4, RD + 2.4, 139.4), 0.7, 3.4, M.Metal, H.brass, { CanCollide = false })
@@ -348,7 +337,7 @@ bridgeGlow.Parent = ferry.WheelhouseGlass
 local funnel = L.cyl(ferry, "Funnel", CFrame.new(195, RD + 7, 158) * CFrame.Angles(math.rad(6), 0, 0), 7, 14, M.Metal, H.oxblood)
 L.cyl(ferry, "FunnelBand", CFrame.new(195, RD + 12.4, 158.6) * CFrame.Angles(math.rad(6), 0, 0), 7.2, 3, M.Metal, H.tar)
 L.smoke(funnel, 4, false)
-for _, s in { -1, 1 } do -- air cowl ventilators beside funnel
+for _, s in { -1, 1 } do
 	L.cyl(ferry, "VentShaft", CFrame.new(195 + s * 6.5, RD + 2.2, 154), 1.2, 4.4, M.Metal, H.cream)
 	L.cyl(ferry, "VentCowl", CFrame.new(195 + s * 6.5, RD + 4.4, 153.6) * CFrame.Angles(math.rad(90), 0, 0), 2.1, 1.4, M.Metal, H.oxblood)
 end
@@ -362,7 +351,7 @@ for _, x in { 187.5, 202.5 } do
 		L.rod(ferry, "DavitArm", V(x, RD + 5.0, z), V(x, RD + 4.6, z + (if z < 165 then 1.4 else -1.4)), 0.32, M.Metal, H.iron)
 	end
 end
--- foredeck: anchor windlass, hatch, lifebuoys, luggage
+
 L.cyl(ferry, "Windlass", CFrame.new(195, DK + 1.3, 110) * CFrame.Angles(0, 0, math.rad(90)), 2.4, 6, M.Metal, H.iron)
 L.box(ferry, "WindlassBed", CFrame.new(195, DK + 0.3, 110), Vector3.new(8, 0.6, 4), M.Metal, H.iron)
 L.box(ferry, "CargoHatch", CFrame.new(195, DK + 0.6, 126), Vector3.new(12, 1.2, 9), M.WoodPlanks, H.tar)
@@ -373,7 +362,7 @@ L.ropeCoil(ferry, V(201, DK, 106))
 for _, p in { { 184.2, 140 }, { 205.8, 150 }, { 184.2, 162 } } do
 	L.cyl(ferry, "Lifebuoy", CFrame.new(p[1] + (if p[1] < 195 then -0.4 else 0.4), DK + 5, p[2]) * CFrame.Angles(0, 0, math.rad(90)), 2.6, 0.5, M.Plastic, H.buoy)
 end
--- aft deck benches
+
 for _, x in { 186, 204 } do
 	L.box(ferry, "DeckBench", CFrame.new(x, DK + 1.5, 178), Vector3.new(8, 0.4, 1.8), M.WoodPlanks, C.wood)
 	L.box(ferry, "DeckBenchBack", CFrame.new(x, DK + 2.7, 178.8), Vector3.new(8, 2, 0.3), M.WoodPlanks, C.wood)
@@ -381,7 +370,6 @@ end
 L.cyl(ferry, "Ensign", CFrame.new(195, DK + 5, 184.6), 0.3, 10, M.Metal, H.whitewash)
 L.box(ferry, "EnsignFlag", CFrame.new(195, DK + 8.6, 186.6), Vector3.new(0.1, 2.4, 3.6), M.Fabric, H.oxblood, { CanCollide = false })
 
--- gangway pier (Y=4) -> ferry deck (Y=7), widened to 9 studs with overboard guard curbs
 local gLow, gHigh = V(170.5, Q, 130), V(178, DK, 130)
 local gcf = L.frameAlong(gLow, gHigh - gLow)
 local glen = (gHigh - gLow).Magnitude
@@ -397,7 +385,7 @@ L.box(Z, "GangwayGuardS", gcf * CFrame.new(glen / 2, 2.6, 4.9), Vector3.new(glen
 for i = 1, 5 do
 	L.box(Z, "GangwayCleat", gcf * CFrame.new(i * glen / 6, 0.05, 0), Vector3.new(0.3, 0.12, 8.4), M.WoodPlanks, H.tar, { CanCollide = false })
 end
--- fenders and mooring lines between pier and hull
+
 for _, z in { 104, 118, 146, 160, 174 } do
 	L.cyl(props, "Fender", CFrame.new(174.2, 3, z), 3, 5, M.Fabric, H.tar)
 end
@@ -406,7 +394,6 @@ for _, z in { 100, 150, 178 } do
 	L.rope(props, V(169, Q + 1.6, z), V(177, DK + 0.4, z + (if z < 120 then 14 else -4)), 1.2, 0.3)
 end
 
--- spawn pad on the foredeck
 local spawnPad = workspace:FindFirstChildOfClass("SpawnLocation")
 if spawnPad then
 	spawnPad.Size = Vector3.new(12, 0.2, 10)
@@ -417,7 +404,6 @@ if spawnPad then
 	spawnPad.Duration = 0
 end
 
--- ===== Pier dressing =====
 L.railing(props, V(128.6, Q, 80), V(128.6, Q, 110))
 L.railing(props, V(128.6, Q, 160), V(128.6, Q, 179.4))
 L.railing(props, V(128.6, Q, 179.4), V(171.4, Q, 179.4))
@@ -440,11 +426,11 @@ L.ropeCoil(props, V(131, Q, 164))
 L.ropeCoil(props, V(160, Q, 98))
 L.synty(props, "Prop_ParkBench", CFrame.new(158.5, Q, 135) * CFrame.Angles(0, math.rad(-90), 0))
 L.synty(props, "Prop_Pallet", CFrame.new(136, Q, 92))
--- luggage carts abandoned on the walkway
+
 for _, p in { { 163, 114, 0.2 }, { 160, 150, -0.4 } } do
 	L.cart(props, CFrame.new(p[1], Q, p[2]) * CFrame.Angles(0, p[3], 0), "luggage")
 end
--- pier-end harbour light (green): cast-iron beacon post with gallery ring, framed glass drum & glowing core
+
 local beacon = L.model(props, "HarbourBeacon")
 L.box(beacon, "BeaconBase", CFrame.new(150, Q + 0.5, 177), Vector3.new(2.4, 1, 2.4), M.Metal, H.iron)
 L.cyl(beacon, "HarbourLightPost", CFrame.new(150, Q + 5.2, 177), 0.75, 9.4, M.Metal, H.iron)
@@ -472,11 +458,10 @@ gl.Range = 30
 gl.Brightness = 1.4
 gl.Parent = green
 L.fingerPost(props, V(146, Q, 84), V(146, Q, 60), "THE QUAY")
--- evacuation notice by the gate
+
 local notice = L.box(props, "EvacuationNotice", CFrame.lookAt(V(134, Q + 5.5, 80.6), V(134, Q + 5.5, 100)), Vector3.new(5, 4, 0.2), M.WoodPlanks, H.cream)
 L.label(notice, Enum.NormalId.Front, "BY ORDER\nHARBOUR CLOSED\nSTAY ABOARD", H.oxblood, Enum.Font.Antique)
 
--- ===== Spawns (they climb out of the sea) =====
 L.seaSpawn(spawns, "SeaSpawn_PierHead", V(158, Q, 94), ZONE)
 L.seaSpawn(spawns, "SeaSpawn_PierEnd_W", V(134, Q, 172), ZONE)
 L.seaSpawn(spawns, "SeaSpawn_PierEnd_E", V(166, Q, 168), ZONE)

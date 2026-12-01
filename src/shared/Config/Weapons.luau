@@ -1,6 +1,4 @@
 --!strict
--- Weapon stats. Damage is per pellet; Spread is the cone half-angle in degrees.
--- WallCost = nil means the gun is not sold on walls. BoxWeight = 0 keeps it out of the Mystery Box.
 
 export type UpgradeStats = {
 	DisplayName: string,
@@ -12,10 +10,10 @@ export type UpgradeStats = {
 
 export type WeaponStats = {
 	DisplayName: string,
-	Model: string?, -- ReplicatedStorage.WeaponModels model name / WallBuy WeaponName attribute
+	Model: string?,
 	Damage: number,
 	HeadshotMultiplier: number,
-	FireRate: number, -- shots per second
+	FireRate: number,
 	Automatic: boolean,
 	MagSize: number,
 	ReserveAmmo: number,
@@ -25,7 +23,8 @@ export type WeaponStats = {
 	Pellets: number,
 	WallCost: number?,
 	BoxWeight: number,
-	BossMultiplier: number?, -- extra damage against the Dockyard Titan
+	BossMultiplier: number?,
+	Recoil: { Kick: number, Limit: number },
 	Upgrade: UpgradeStats,
 }
 
@@ -45,7 +44,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Model = "Pistol",
 		Damage = 40,
 		HeadshotMultiplier = 2.5,
-		FireRate = 4,
+		FireRate = 6,
 		Automatic = false,
 		MagSize = 8,
 		ReserveAmmo = 80,
@@ -55,6 +54,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 1,
 		WallCost = 500,
 		BoxWeight = 0,
+		Recoil = { Kick = 0.85, Limit = 2.4 },
 		Upgrade = upgradeStats("Twin Inferno", Color3.fromRGB(255, 90, 40)),
 	},
 	Shotgun = {
@@ -72,6 +72,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 8,
 		WallCost = 1500,
 		BoxWeight = 10,
+		Recoil = { Kick = 2.4, Limit = 3.2 },
 		Upgrade = upgradeStats("Gravedigger", Color3.fromRGB(170, 60, 255)),
 	},
 	SMG = {
@@ -89,6 +90,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 1,
 		WallCost = 1000,
 		BoxWeight = 10,
+		Recoil = { Kick = 0.28, Limit = 1.4 },
 		Upgrade = upgradeStats("Venom Swarm", Color3.fromRGB(80, 255, 120)),
 	},
 	Rifle = {
@@ -106,6 +108,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 1,
 		WallCost = 1400,
 		BoxWeight = 10,
+		Recoil = { Kick = 0.38, Limit = 1.8 },
 		Upgrade = upgradeStats("Warlord AR", Color3.fromRGB(255, 200, 40)),
 	},
 	LMG = {
@@ -123,6 +126,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 1,
 		WallCost = nil,
 		BoxWeight = 8,
+		Recoil = { Kick = 0.14, Limit = 0.7 },
 		Upgrade = upgradeStats("Juggernaut's Fist", Color3.fromRGB(255, 60, 60)),
 	},
 	Sniper = {
@@ -140,6 +144,7 @@ local Weapons: { [string]: WeaponStats } = {
 		Pellets = 1,
 		WallCost = 2000,
 		BoxWeight = 6,
+		Recoil = { Kick = 2.7, Limit = 3.2 },
 		Upgrade = upgradeStats("Eclipse", Color3.fromRGB(90, 170, 255)),
 	},
 	PlasmaRay = {
@@ -156,8 +161,9 @@ local Weapons: { [string]: WeaponStats } = {
 		Spread = 0.5,
 		Pellets = 1,
 		WallCost = nil,
-		BoxWeight = 0, -- only from the Storm Forge on Beacon Head
+		BoxWeight = 0,
 		BossMultiplier = 3,
+		Recoil = { Kick = 0.9, Limit = 2 },
 		Upgrade = upgradeStats("Tempest Sovereign", Color3.fromRGB(255, 70, 200)),
 	},
 }

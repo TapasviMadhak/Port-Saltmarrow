@@ -1,4 +1,4 @@
--- Shape sanity checks that the height map cannot show: roof pitch direction, boat bows, synty props.
+
 local root = workspace.SaltmarrowMap
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include

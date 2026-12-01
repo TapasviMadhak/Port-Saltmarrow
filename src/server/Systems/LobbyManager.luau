@@ -1,7 +1,5 @@
 --!strict
--- Pre-game lobby on Gull Rock ferry stage (map folder SaltmarrowMap.Lobby). Up to MAX_PLAYERS join and walk
--- around; everyone boards the ferry (LobbyBoarding box) and the leader (earliest joiner still here) rings
--- the LobbyBell to sail. WaveManager calls waitForStart() before every match.
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +10,7 @@ local Tags = require(Shared.Tags)
 local GameState = require(script.Parent.GameState)
 
 local MAX_PLAYERS = 4
-local FERRY_PIER_ARRIVAL = Vector3.new(186, 10.5, 128) -- the match's spawn on the Ferry Pier foredeck
+local FERRY_PIER_ARRIVAL = Vector3.new(186, 10.5, 128)
 
 local LobbyManager = {}
 
@@ -62,7 +60,6 @@ local function notAboard(): { Player }
 	return out
 end
 
--- Puts a character on the Gull Rock quay (spread out so a full crew does not stack).
 function LobbyManager.placeInLobby(player: Player)
 	local spawn = firstTagged(Tags.LobbySpawn)
 	local character = player.Character
@@ -90,10 +87,11 @@ local function publish()
 	)
 	local bell = firstTagged(Tags.LobbyBell)
 	GameState.set("HintTargetPos", if bell then bell.Position else Vector3.zero)
-	GameState.set("HintTargetLabel", "The ship's bell on the ferry")
+	GameState.set("GuideKind", "Go")
+	GameState.set("GuideAction", if ready then "Ring the ship's bell to sail" else "Board the ferry")
+	GameState.set("GuidePlace", if ready then `{if lead then lead.DisplayName else "The leader"} rings it, by the gangway` else `{aboard} of {#all} aboard`)
 end
 
--- Yields until the leader sails with the whole crew aboard (or a dev "start"), then lands everyone on the Ferry Pier.
 function LobbyManager.waitForStart()
 	startRequested = false
 	GameState.set("Phase", "Lobby")
@@ -111,7 +109,7 @@ function LobbyManager.waitForStart()
 			character:PivotTo(CFrame.lookAt(at, at + Vector3.new(0, 0, -1)))
 		end
 	end
-	Net.fireAll("Notify", "The ferry puts in at Saltmarrow. Hold the pier.", "Round")
+	Net.fireAll("Notify", "Hold the pier. Shift to sprint, C to slide, H for a hint.", "Round")
 end
 
 function LobbyManager.forceStart()

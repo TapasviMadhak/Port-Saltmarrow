@@ -1,80 +1,64 @@
 --!strict
--- Round scaling formulas.
+
 local Waves = {
-	FirstIntermission = 8,
-	IntermissionTime = 12, -- breather between waves; they keep rolling until the team opens the next zone
-	ObjectiveBreak = 30, -- longer window the first time a zone is cleared, to reach its objectives
-	BaseCount = 6,
-	CountPerRound = 2,
-	ExtraPlayerMultiplier = 0.55, -- each extra player adds 55% of the solo count
-	MaxAlive = 24,
-	BaseHealth = 90,
-	HealthGrowth = 1.11,
+	FirstIntermission = 5,
+	IntermissionTime = 6,
+	ObjectiveBreak = 18,
+	StragglerEnrageDelay = 7,
+	StragglerEnrageSpeed = 15,
+	MidWaveCreditFraction = 0.5,
+	ExtraPlayerMultiplier = 0.55,
 	SpecialRoundInterval = 5,
-	SprintRound = 12, -- walk speed reaches its sprint value by this round
-	ShambleSpeed = 5.5,
-	SprintSpeed = 18.5,
+	DifficultyCapRound = 8,
 }
 
+local SOLO_COUNT = { 6, 7, 9, 11, 13, 15, 17, 18 }
+local HEALTH = { 90, 100, 110, 120, 130, 140, 150, 160 }
+local DAMAGE_SCALE = { 0.7, 0.7, 0.85, 0.85, 1, 1, 1, 1 }
+local SPAWN_INTERVAL = { 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1 }
+local SPEED_RANGE = {
+	{ 7, 8.5 },
+	{ 7.5, 9 },
+	{ 8, 9.5 },
+	{ 8.5, 10.5 },
+	{ 9, 11 },
+	{ 9, 11.5 },
+	{ 9.5, 12 },
+	{ 10, 12.5 },
+}
+
+local function difficultyIndex(round: number): number
+	return math.clamp(math.floor(round), 1, Waves.DifficultyCapRound)
+end
+
+local function extraPlayers(playerCount: number?): number
+	return math.max(0, (playerCount or 1) - 1)
+end
+
 function Waves.zombieCount(round: number, playerCount: number?): number
-	local solo = if round == 1
-		then 6
-		elseif round == 2 then 8
-		elseif round == 3 then 10
-		elseif round == 4 then 13
-		else math.floor(4 + round * 2.2 + (round - 4) * 1.3)
-	local scale = 1 + 0.55 * math.max(0, (playerCount or 1) - 1)
-	return math.floor(solo * scale)
+	local scale = 1 + Waves.ExtraPlayerMultiplier * extraPlayers(playerCount)
+	return math.floor(SOLO_COUNT[difficultyIndex(round)] * scale)
 end
 
--- Gentle early HP curve with mild co-op team scaling (+12% per extra player).
 function Waves.health(round: number, playerCount: number?): number
-	local base = if round <= 1
-		then 90
-		elseif round == 2 then 115
-		elseif round == 3 then 140
-		else math.floor(140 * (1.11 ^ (round - 3)))
-	local teamScale = 1 + 0.12 * math.max(0, (playerCount or 1) - 1)
-	return math.floor(base * teamScale)
+	local teamScale = 1 + 0.12 * extraPlayers(playerCount)
+	return math.floor(HEALTH[difficultyIndex(round)] * teamScale)
 end
 
--- Returns (min, max) walk speed for normal zombies; each zombie picks a random value in range.
 function Waves.speedRange(round: number): (number, number)
-	if round <= 1 then
-		return 5.5, 7.0
-	elseif round == 2 then
-		return 6.0, 8.0
-	elseif round == 3 then
-		return 6.5, 9.5
-	elseif round == 4 then
-		return 7.5, 11.0
-	end
-	local t = math.clamp((round - 4) / math.max(1, Waves.SprintRound - 4), 0, 1)
-	local low = 7.5 + (14.0 - 7.5) * t
-	local high = 11.0 + (Waves.SprintSpeed - 11.0) * t
-	return low, high
+	local range = SPEED_RANGE[difficultyIndex(round)]
+	return range[1], range[2]
 end
 
--- Round-scaled walker damage so early hits feel forgiving while late rounds hit hard.
 function Waves.damage(round: number, baseDamage: number): number
-	if round <= 2 then
-		return math.floor(baseDamage * 0.6)
-	elseif round <= 4 then
-		return math.floor(baseDamage * 0.75)
-	elseif round <= 7 then
-		return math.floor(baseDamage * 0.88)
-	else
-		return math.floor(baseDamage * math.min(1.35, 1 + (round - 8) * 0.04))
-	end
+	return math.floor(baseDamage * DAMAGE_SCALE[difficultyIndex(round)])
 end
 
 function Waves.spawnInterval(round: number, playerCount: number?): number
-	local base = math.max(0.45, 2.4 - round * 0.12)
-	local tf = 1 + 0.12 * math.max(0, (playerCount or 1) - 1)
-	return math.max(0.4, base / tf)
+	local teamScale = 1 + 0.12 * extraPlayers(playerCount)
+	return math.max(0.7, SPAWN_INTERVAL[difficultyIndex(round)] / teamScale)
 end
 
--- Every 5th round alternates: x5 = hellhound round, x0 = normal round plus a Brute boss.
 function Waves.specialType(round: number): string?
 	if round <= 0 or round % Waves.SpecialRoundInterval ~= 0 then
 		return nil

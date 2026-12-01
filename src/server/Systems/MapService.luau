@@ -1,7 +1,5 @@
 --!strict
--- Owns workspace.SaltmarrowMap: tracks unlocked zones, key progression,
--- and power state; assigns collision groups (PlayerBlockers stop players while letting zombies
--- through); and filters active tagged instances to unlocked zones inside the active map root.
+
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -14,10 +12,10 @@ local GameState = require(script.Parent.GameState)
 
 local MapService = {}
 
-MapService.ZoneUnlocked = Signal.new() -- (zoneName)
-MapService.PowerChanged = Signal.new() -- (isOn)
-MapService.KeyFound = Signal.new() -- (keyId)
-MapService.KeysReset = Signal.new() -- ()
+MapService.ZoneUnlocked = Signal.new()
+MapService.PowerChanged = Signal.new()
+MapService.KeyFound = Signal.new()
+MapService.KeysReset = Signal.new()
 
 local ALL_KEYS: { string } = {
 	"Key_Boatyard",
@@ -52,6 +50,7 @@ MapService.Groups = {
 	Players = "Players",
 	Zombies = "Zombies",
 	PlayerBlockers = "PlayerBlockers",
+	Downed = "Downed",
 }
 
 local map: Instance? = nil
@@ -71,10 +70,14 @@ local function setupCollisionGroups()
 	registerGroup(G.Players)
 	registerGroup(G.Zombies)
 	registerGroup(G.PlayerBlockers)
+	registerGroup(G.Downed)
 	PhysicsService:CollisionGroupSetCollidable(G.PlayerBlockers, G.Zombies, false)
 	PhysicsService:CollisionGroupSetCollidable(G.PlayerBlockers, G.Players, true)
 	PhysicsService:CollisionGroupSetCollidable(G.Zombies, G.Zombies, false)
 	PhysicsService:CollisionGroupSetCollidable(G.Zombies, G.Players, false)
+	PhysicsService:CollisionGroupSetCollidable(G.Downed, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(G.Downed, G.Players, false)
+	PhysicsService:CollisionGroupSetCollidable(G.Downed, G.Zombies, false)
 end
 
 local function setGroup(model: Instance, group: string)
@@ -286,7 +289,6 @@ function MapService.reset()
 	MapService.KeysReset:Fire()
 end
 
--- All tagged instances of `tag` that sit in an unlocked zone of the active map.
 function MapService.getActive(tag: string): { Instance }
 	local result: { Instance } = {}
 	for _, inst in CollectionService:GetTagged(tag) do

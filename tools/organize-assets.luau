@@ -1,10 +1,4 @@
--- One-time asset cleanup (safe to re-run):
---   ReplicatedStorage.WeaponModels: one plain Model per weapon kit (the kit's mesh model, renamed to the
---     kit name), keeping Fired/Reload sounds and HandleAttachment/TipAttachment. Tool wrappers, the kit's
---     WeaponsSystem folder, Configuration values and the invisible Handle are removed, so nothing can be
---     equipped or executed by accident.
---   ServerStorage.SyntyMapPacks: one copy of each pack.
---   Deletes the older duplicate folders ReplicatedStorage.Assets and ServerStorage.Assets.
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -12,7 +6,6 @@ local weaponModels = ReplicatedStorage:FindFirstChild("WeaponModels")
 local packs = ServerStorage:FindFirstChild("SyntyMapPacks")
 assert(weaponModels and packs, "WeaponModels / SyntyMapPacks missing")
 
--- ===== Weapons =====
 local keptWeapons: { [string]: Instance } = {}
 for _, child in weaponModels:GetChildren() do
 	local name = child.Name
@@ -27,7 +20,7 @@ for _, child in weaponModels:GetChildren() do
 			child:Destroy()
 			continue
 		end
-		local mainPartName = inner.Name -- e.g. "Pistol", "SMG", "AR"
+		local mainPartName = inner.Name
 		inner.Parent = nil
 		child:Destroy()
 		for _, d in inner:GetDescendants() do
@@ -44,11 +37,10 @@ for _, child in weaponModels:GetChildren() do
 		inner.Parent = weaponModels
 		keptWeapons[name] = inner
 	else
-		keptWeapons[name] = child -- already converted on a previous run
+		keptWeapons[name] = child
 	end
 end
 
--- ===== Synty packs =====
 local keptPacks: { [string]: boolean } = {}
 for _, child in packs:GetChildren() do
 	if keptPacks[child.Name] then
@@ -58,14 +50,12 @@ for _, child in packs:GetChildren() do
 	end
 end
 
--- ===== Old duplicate folders =====
 for _, old in { ReplicatedStorage:FindFirstChild("Assets"), ServerStorage:FindFirstChild("Assets") } do
 	if old then
 		old:Destroy()
 	end
 end
 
--- ===== Report =====
 for _, model in weaponModels:GetChildren() do
 	local scripts, sounds, meshes = 0, {}, 0
 	for _, d in model:GetDescendants() do

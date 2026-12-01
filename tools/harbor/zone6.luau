@@ -1,6 +1,4 @@
--- Zone 6: BEACON HEAD (Y=34). The headland x[-310,-200], z[-140,30] with the Saltmarrow Light, the
--- lamp engine house (upgrade station), keeper's cottage and fog-signal station; the Overlook shoulder
--- x[-200,-130], z[-10,20]; and Beacon Road, the cobbled ramp down to Lantern Row.
+
 local Z = L.zone("Zone6_BeaconHead")
 local M, C, H = L.M, L.C, L.H
 local ZONE = "6"
@@ -14,13 +12,12 @@ local function V(x: number, y: number, z: number): Vector3
 end
 local GRASS = Color3.fromRGB(84, 102, 76)
 
--- ===== Ground =====
 workspace.Terrain:FillBlock(CFrame.new(-160, 27, -20), Vector3.new(88, 38, 30), Enum.Material.Air)
 L.pad(street, "HeadlandPad", CFrame.new(-255, 0, -55), Vector2.new(110, 170), HEAD, M.Grass, GRASS, M.Slate)
 L.pad(street, "OverlookPad", CFrame.new(-165, 0, 5), Vector2.new(70, 30), HEAD, M.Grass, GRASS, M.Slate)
 L.stairs(street, "BeaconRoad", V(-120, ROW, -20), V(-200, HEAD, -20), 20, M.Cobblestone, H.stone, {})
 L.stoneWall(street, V(-121, ROW, -30.6), V(-200, HEAD, -30.6), 3.4)
--- flagged paths: road head -> lighthouse, -> engine house, -> cottage, -> fog station
+
 local function path(a: Vector3, b: Vector3, width: number?)
 	local len = (b - a).Magnitude
 	L.box(street, "Path", L.frameAlong(a, b - a) * CFrame.new(len / 2, 0.05, 0), Vector3.new(len, 0.1, width or 6), M.Slate, H.stoneDark, { CanCollide = false })
@@ -29,12 +26,12 @@ path(V(-200, HEAD, -20), V(-252, HEAD, -6), 10)
 path(V(-252, HEAD, -6), V(-256, HEAD, 19), 8)
 path(V(-232, HEAD, -20), V(-236, HEAD, -84))
 path(V(-236, HEAD, -60), V(-286, HEAD, -64))
--- cliff-edge walls
+
 L.stoneWall(street, V(-309, HEAD, 29), V(-309, HEAD, -139))
 L.stoneWall(street, V(-309, HEAD, 29), V(-201, HEAD, 29))
 L.stoneWall(street, V(-309, HEAD, -139), V(-201, HEAD, -139))
 L.stoneWall(street, V(-201, HEAD, -139), V(-201, HEAD, -31))
--- the spur fills the corner between the Overlook, Beacon Road, Lantern Row and the stair yard
+
 L.pad(street, "OverlookSpur", CFrame.new(-125, 0, -2), Vector2.new(10, 16), HEAD, M.Grass, GRASS, M.Slate)
 L.stoneWall(street, V(-197, HEAD, 19.2), V(-131, HEAD, 19.2))
 L.stoneWall(street, V(-131, HEAD, 19.2), V(-131, HEAD, 5.2))
@@ -42,7 +39,6 @@ L.stoneWall(street, V(-131, HEAD, 5.2), V(-121, HEAD, 5.2))
 L.stoneWall(street, V(-121, HEAD, 5.2), V(-121, HEAD, -9.2))
 L.stoneWall(street, V(-121, HEAD, -9.2), V(-190, HEAD, -9.2))
 
--- ===== The Saltmarrow Light =====
 local light = L.model(Z, "SaltmarrowLight")
 local lx, lz = -274, -6
 do
@@ -52,7 +48,7 @@ do
 		L.cyl(light, "Shaft" .. i, CFrame.new(lx, y + sec[2] / 2, lz), sec[1], sec[2], M.Concrete, sec[3])
 		y += sec[2]
 	end
-	-- y = HEAD + 62: gallery
+
 	L.cyl(light, "GalleryCorbel", CFrame.new(lx, y + 0.5, lz), 19, 1, M.Concrete, H.stone)
 	L.cyl(light, "Gallery", CFrame.new(lx, y + 1.3, lz), 23, 0.6, M.Metal, H.iron)
 	for a = 0, 330, 30 do
@@ -77,7 +73,7 @@ do
 	glow.Range = 60
 	glow.Brightness = 1.2
 	glow.Parent = lamp
-	-- the sweeping beams: dim until the lamp is relit (Stage 3 raises Transparency/Brightness)
+
 	for i, a in { 20, 200 } do
 		local r = math.rad(a)
 		local dir = Vector3.new(math.cos(r), -0.04, math.sin(r)).Unit
@@ -89,7 +85,7 @@ do
 	L.cyl(light, "LanternRoofTop", CFrame.new(lx, y + 17.6, lz), 5.6, 1.8, M.Metal, H.oxblood)
 	L.ball(light, "VentBall", V(lx, y + 19.4, lz), 2.4, M.Metal, H.iron)
 	L.cyl(light, "LightningRod", CFrame.new(lx, y + 22.6, lz), 0.25, 5, M.Metal, H.iron)
-	-- windows up the shaft and the sealed tower door facing the path
+
 	for i, wy in { 16, 34, 50 } do
 		local r = math.rad(20 + i * 70)
 		local rad = 11.6 - i * 1.1
@@ -101,7 +97,6 @@ do
 	L.board(light, CFrame.lookAt(V(lx + 11.9, HEAD + 14, lz), V(lx + 40, HEAD + 14, lz)), "SALTMARROW LIGHT  1851", 9)
 end
 
--- ===== Lamp engine house (upgrade station + lamp controls): x[-290,-262], z[10,28] =====
 local engine = L.building(Z, {
 	name = "LampEngineHouse",
 	center = V(-276, HEAD, 19),
@@ -120,7 +115,7 @@ L.board(engine, CFrame.lookAt(V(-261.7, HEAD + 11, 19), V(-240, HEAD + 11, 19)),
 L.wallLamp(engine, CFrame.lookAt(V(-261.8, HEAD + 9.6, 13.4), V(-240, HEAD + 9.6, 13.4)), H.storm)
 do
 	local fy = HEAD + 0.4
-	-- the Stormglass Engine (upgrade station)
+
 	local up = L.model(nodes, "UpgradeStation_StormglassEngine")
 	up.PrimaryPart = L.box(up, "Bed", CFrame.new(-282, fy + 1, 19), Vector3.new(10, 2, 8), M.Metal, H.iron)
 	L.cyl(up, "Dynamo", CFrame.new(-284, fy + 4.6, 19) * CFrame.Angles(math.rad(90), 0, 0), 5, 6, M.Metal, H.brass)
@@ -137,10 +132,10 @@ do
 	for _, z in { 16.4, 21.6 } do
 		L.cyl(up, "Pipe", CFrame.new(-286.4, fy + 7, z), 0.7, 10, M.Metal, H.iron)
 	end
-	L.tag(up, "UpgradeStation", { ZoneId = ZONE, Cost = 5000 })
+	L.tag(up, "UpgradeStation", { ZoneId = ZONE })
 	local plate = L.box(up, "Plate", CFrame.lookAt(V(-276.9, fy + 1.2, 19), V(-260, fy + 1.2, 19)), Vector3.new(4, 1.2, 0.2), M.Metal, H.brass)
 	L.label(plate, Enum.NormalId.Front, "STORMGLASS ENGINE", H.tar, Enum.Font.Antique)
-	-- fuse board (3 sockets) and the lamp switch on the north wall
+
 	local boardCf = CFrame.lookAt(V(-270, fy + 5.6, 11.3), V(-270, fy + 5.6, 30))
 	L.box(engine, "FuseBoard", boardCf, Vector3.new(8, 4.6, 0.3), M.Slate, H.tar)
 	for i = 1, 3 do
@@ -161,7 +156,6 @@ do
 	L.hangLamp(engine, V(-272, HEAD + 12, 19), 2, nil, 22)
 end
 
--- ===== Keeper's cottage (enterable): x[-256,-216], z[-114,-86] =====
 local cottage = L.building(Z, {
 	name = "KeepersCottage",
 	center = V(-236, HEAD, -100),
@@ -175,8 +169,8 @@ local cottage = L.building(Z, {
 		{ at = 8, w = 6, h = 4.5, sill = 3, glass = true, glassColor = C.lampWarm },
 		{ at = 32, w = 6, h = 4.5, sill = 3, glass = true, glassColor = C.lampWarm },
 	},
-	N = { { at = 28, w = 5, h = 8 } }, -- boarded back door
-	W = { { at = 14, w = 5, h = 8 } }, -- boarded side door
+	N = { { at = 28, w = 5, h = 8 } },
+	W = { { at = 14, w = 5, h = 8 } },
 	E = { { at = 14, w = 6, h = 4.5, sill = 3, glass = true } },
 })
 L.gable(cottage, "Roof", CFrame.new(-236, HEAD + 13, -100), Vector2.new(40, 28), 9, M.Slate, H.roofSlate)
@@ -185,7 +179,7 @@ L.wallLamp(cottage, CFrame.lookAt(V(-231, HEAD + 9, -85.8), V(-231, HEAD + 9, -6
 L.box(cottage, "DoorLeaf", CFrame.new(-233.2, HEAD + 4.3, -84) * CFrame.Angles(0, math.rad(70), 0), Vector3.new(4.6, 8.2, 0.4), M.WoodPlanks, H.slateBlue)
 do
 	local fy = HEAD + 0.4
-	-- kitchen-parlour (east) and bedroom (west) divided by a partition with a doorway (keep (-230, -100) probe open)
+
 	L.wall(cottage, V(-240, fy, -113), V(-240, fy, -87), { height = 11.1, thickness = 0.8, mat = M.WoodPlanks, color = H.cream, noCornice = true, openings = { { at = 18, w = 5, h = 8 } } }).Name = "Partition"
 	L.fitMesh(cottage, "Prop_Fireplace_01", CFrame.lookAt(V(-218.2, fy, -100), V(-235, fy, -100)), Vector3.new(2.8, 7.6, 5.2), "RangeMantel")
 	L.box(cottage, "Range", CFrame.new(-218.6, fy + 2.4, -100), Vector3.new(3, 4.8, 7), M.Metal, H.iron)
@@ -198,7 +192,7 @@ do
 	fl.Parent = fireMouth
 	L.box(cottage, "Kettle", CFrame.new(-218.6, fy + 5.3, -98.6), Vector3.new(1.2, 1, 1.2), M.Metal, H.brass)
 	L.tableSet(cottage, CFrame.new(-229, fy, -94) * CFrame.Angles(0, math.rad(90), 0))
-	-- Welsh dresser: panelled lower cupboard (counter top fy + 3.4) + upper open hutch with display plates
+
 	do
 		local dr = L.model(cottage, "Dresser")
 		local dx, dz = -220.5, -112.0
@@ -223,7 +217,7 @@ do
 	end
 	L.fitMesh(cottage, "Prop_Couch_01", CFrame.lookAt(Vector3.new(-224, fy, -89.6), Vector3.new(-224, fy, -100)), Vector3.new(5, 3, 3), "Settee")
 	L.fitMesh(cottage, "Prop_PotPlant_01", CFrame.new(-218.4, fy, -89), Vector3.new(1.8, 2.6, 1.8), "ParlourFern")
-	-- Glazed-pendulum GrandfatherClock
+
 	do
 		local gc = L.model(cottage, "GrandfatherClock")
 		local gx, gz = -238.2, -111.8
@@ -250,7 +244,7 @@ do
 	L.curtains(cottage, CFrame.lookAt(V(-224, fy + 5.2, -87.4), V(-224, fy + 5.2, -105)), 6, 4.5, H.oxblood)
 	L.curtains(cottage, CFrame.lookAt(V(-217.4, fy + 5.2, -100), V(-235, fy + 5.2, -100)), 6, 4.5, H.oxblood)
 	L.wallPicture(cottage, CFrame.lookAt(V(-238.6, fy + 6.2, -102), V(-220, fy + 6.2, -102)), 3.6, 2.6, H.slateBlue)
-	-- bedroom
+
 	L.fitMesh(cottage, "Prop_Bed_02", CFrame.lookAt(Vector3.new(-249, fy, -107), Vector3.new(-249, fy, -90)), Vector3.new(7, 5, 9), "Bed")
 	L.fitMesh(cottage, "Prop_Chest_02", CFrame.lookAt(V(-249, fy, -100.8), V(-249, fy, -90)), Vector3.new(4, 1.8, 2.4), "BlanketChest")
 	local bt = L.fitMesh(cottage, "Prop_Table_Round_02", CFrame.new(-243.4, fy, -111), Vector3.new(2.2, 1.5, 2.2), "BedsideTable")
@@ -283,7 +277,6 @@ end
 L.barricade(spawns, "Barricade_Cottage_N", V(-228, HEAD, -113.5), V(0, 0, -1), 5, ZONE)
 L.barricade(spawns, "Barricade_Cottage_W", V(-255.5, HEAD, -100), V(-1, 0, 0), 5, ZONE)
 
--- cottage garden: picket fence, vegetable rows, well, washing line, wood pile
 for _, seg in { { V(-258, HEAD, -84), V(-240, HEAD, -84) }, { V(-226, HEAD, -84), V(-212, HEAD, -84) }, { V(-212, HEAD, -84), V(-212, HEAD, -72) }, { V(-258, HEAD, -84), V(-258, HEAD, -72) } } do
 	L.railing(props, seg[1], seg[2], "wood", 2.8)
 end
@@ -304,7 +297,7 @@ do
 		L.box(well, "WellPost", CFrame.new(wx + s * 2.6, HEAD + 4.5, wz), Vector3.new(0.5, 6, 0.5), M.WoodPlanks, H.tar)
 	end
 	L.gable(well, "WellRoof", CFrame.new(wx, HEAD + 7.4, wz), Vector2.new(6, 5), 2, M.WoodPlanks, H.tar, 0.6)
-	-- Windlass axle, rope coil, crank handle & suspended wooden bucket
+
 	L.cyl(well, "WindlassAxle", CFrame.new(wx, HEAD + 5.3, wz) * CFrame.Angles(0, 0, math.rad(90)), 0.55, 5.6, M.WoodPlanks, C.wood)
 	L.cyl(well, "WindlassRopeCoil", CFrame.new(wx, HEAD + 5.3, wz) * CFrame.Angles(0, 0, math.rad(90)), 0.85, 2.0, M.Fabric, H.rope, { CanCollide = false })
 	L.box(well, "CrankArm", CFrame.new(wx + 2.9, HEAD + 5.0, wz + 0.32), Vector3.new(0.14, 0.9, 0.14), M.Metal, H.iron)
@@ -324,7 +317,6 @@ for i, x in { -270, -267, -264 } do
 	L.box(props, "Washing", CFrame.new(x, HEAD + 5, -92), Vector3.new(2.2, 2.8, 0.08), M.Fabric, ({ H.cream, H.whitewash, H.slateBlue })[i], { CanCollide = false })
 end
 
--- ===== Fog-signal station: x[-304,-288], z[-72,-58] and the signal mast =====
 local fog = L.building(Z, {
 	name = "FogSignalHouse",
 	center = V(-296, HEAD, -65),
@@ -337,7 +329,7 @@ local fog = L.building(Z, {
 	N = { { at = 8, w = 4, h = 3, sill = 4, glass = true } },
 })
 L.box(fog, "FlatRoofKerb", CFrame.new(-296, HEAD + 11.4, -65), Vector3.new(17.6, 0.8, 15.6), M.Concrete, H.stone)
-for i, d in { 5, 4, 3 } do -- trumpet of the horn, stepping down toward the house
+for i, d in { 5, 4, 3 } do
 	L.cyl(fog, "HornBell" .. i, CFrame.new(-308 + i * 2.6, HEAD + 14, -65) * CFrame.Angles(0, 0, math.rad(90)), d, 2.8, M.Metal, H.oxblood)
 end
 L.cyl(fog, "HornNeck", CFrame.new(-296, HEAD + 13, -65), 1.6, 3, M.Metal, H.iron)
@@ -365,7 +357,6 @@ do
 	L.ball(mast, "MastLamp", V(mx, HEAD + 34.6, mz), 1, M.Neon, Color3.fromRGB(255, 90, 70), { CanCollide = false })
 end
 
--- ===== The Storm Forge: the Stormglass Lance is built here, charged by the storm through the signal mast =====
 local forge = L.model(nodes, "WeaponBench_StormForge")
 do
 	local fx, fz = -282, -40
@@ -374,7 +365,7 @@ do
 	forge.PrimaryPart = L.box(forge, "Anvil", CFrame.new(fx, HEAD + 2.7, fz), Vector3.new(4.4, 1, 1.8), M.Metal, H.iron)
 	L.box(forge, "Horn", CFrame.new(fx + 2.9, HEAD + 2.8, fz), Vector3.new(1.4, 0.6, 0.9), M.Metal, H.iron)
 	L.box(forge, "Cradle", CFrame.new(fx, HEAD + 3.35, fz), Vector3.new(3.6, 0.3, 0.7), M.Metal, H.brass)
-	-- charging column: the core brightens as the forge charges (MissionManager drives it)
+
 	L.cyl(forge, "ColumnBase", CFrame.new(fx - 3.4, HEAD + 1.6, fz), 2.4, 1.2, M.Metal, H.brass)
 	L.cyl(forge, "ColumnGlass", CFrame.new(fx - 3.4, HEAD + 4.4, fz), 2, 4.4, M.Glass, H.storm, { Transparency = 0.55 })
 	local core = L.cyl(forge, "Core", CFrame.new(fx - 3.4, HEAD + 4.4, fz), 0.9, 4, M.Neon, H.storm, { CanCollide = false, Transparency = 0.75 })
@@ -388,18 +379,17 @@ do
 	for i, z in { -2.4, 2.4 } do
 		L.box(forge, "Electrode" .. i, CFrame.new(fx - 1, HEAD + 3.6, fz + z) * CFrame.Angles(math.rad(z > 0 and -20 or 20), 0, 0), Vector3.new(0.3, 2.6, 0.3), M.Metal, H.brass)
 	end
-	-- copper lead from the column up the signal mast to catch the storm
+
 	L.rope(forge, V(fx - 3.4, HEAD + 7, fz), V(-292, HEAD + 25, -36), 1.5, 0.14)
 	L.board(forge, CFrame.lookAt(V(fx + 1, HEAD + 3.2, fz - 3.9), V(fx + 16, HEAD + 3.2, fz + 6)), "STORM FORGE", 6)
 	L.tag(forge, "WeaponBench", { ZoneId = ZONE, Builds = "StormglassLance" })
 end
--- the three lance parts, scattered across the headland
+
 L.node(nodes, "QuestPart_CoilBattery", CFrame.new(-293, HEAD + 5.3, -68), Vector3.new(1.4, 1.8, 1.4), M.Metal, H.brass, "QuestPart", { PartId = "CoilBattery", ZoneId = ZONE })
 L.box(props, "LensStone", CFrame.new(-216, HEAD + 0.5, -128), Vector3.new(2.2, 1, 2.2), M.Cobblestone, H.stone)
 L.node(nodes, "QuestPart_StormglassLens", CFrame.new(-216, HEAD + 1.75, -128) * CFrame.Angles(math.rad(-15), 0.4, 0), Vector3.new(1.6, 1.6, 0.4), M.Glass, H.storm, "QuestPart", { PartId = "StormglassLens", ZoneId = ZONE })
 L.node(nodes, "QuestPart_LanceShaft", CFrame.new(-279, HEAD + 1.4, -107) * CFrame.Angles(0, 0.7, math.rad(20)), Vector3.new(6, 0.4, 0.4), M.Metal, H.brass, "QuestPart", { PartId = "LanceShaft", ZoneId = ZONE })
 
--- ===== The Overlook (shoulder above the Cannery and the Row) =====
 local cannon = L.model(props, "SignalGun")
 do
 	local g = CFrame.new(-140, HEAD, 6) * CFrame.Angles(0, math.rad(-70), 0)
@@ -423,7 +413,6 @@ L.lantern(props, V(-196, HEAD, -6))
 L.fingerPost(props, V(-203, HEAD, -8), V(-270, HEAD, -6), "THE LIGHT")
 L.fingerPost(props, V(-203, HEAD, 16), V(-130, HEAD, 25), "CLIFF STAIRS")
 
--- ===== Headland dressing: wind-bent trees, rocks, memorial cairn, upturned boat, sheep fold =====
 for _, p in { { -300, -128, 1.3 }, { -288, -132, 1.1 }, { -212, -132, 1.4 }, { -304, -100, 1.2 }, { -208, -52, 1.2 }, { -240, -38, 1 }, { -302, 20, 1.1 } } do
 	L.synty(props, "Env_Tree_Twisted", CFrame.new(p[1], HEAD, p[2]) * CFrame.Angles(0, L.rng:NextNumber(0, 6.28), math.rad(6)), { scale = p[3] * 3 })
 end
@@ -431,7 +420,7 @@ L.rocks(props, V(-298, HEAD, -16), 4, 0.7)
 L.rocks(props, V(-268, HEAD, -132), 5, 0.8)
 L.rocks(props, V(-214, HEAD, 12), 3, 0.6)
 L.rocks(props, V(-250, HEAD, -52), 3, 0.5)
--- memorial cairn to those lost at sea
+
 local cairn = L.model(props, "MemorialCairn")
 for i = 0, 4 do
 	L.cyl(cairn, "CairnTier", CFrame.new(-222, HEAD + 0.8 + i * 1.5, -24), 7 - i * 1.2, 1.6, M.Cobblestone, H.stone:Lerp(H.stoneDark, i / 6))
@@ -443,9 +432,9 @@ L.box(cairn, "AnchorStock", CFrame.new(-222, HEAD + 12.2, -24), Vector3.new(3.4,
 L.box(cairn, "AnchorArms", CFrame.new(-222, HEAD + 8.4, -24), Vector3.new(3.6, 0.6, 0.6), M.Metal, H.iron)
 L.dinghy(props, CFrame.new(-284, HEAD, -112) * CFrame.Angles(0, 0.7, 0), H.oxblood, true)
 L.pots(props, CFrame.new(-276, HEAD, -118), 4)
-L.barrels(props, CFrame.new(-294, HEAD, 12), 3) -- lamp oil by the engine house west wall
+L.barrels(props, CFrame.new(-294, HEAD, 12), 3)
 L.crates(props, CFrame.new(-258, HEAD, 26), 3, 2.6)
--- sheep fold in the north-east corner
+
 for _, seg in { { V(-226, HEAD, -138), V(-226, HEAD, -122) }, { V(-226, HEAD, -122), V(-202, HEAD, -122) } } do
 	L.stoneWall(props, seg[1], seg[2], 2.6)
 end
@@ -454,13 +443,12 @@ L.crates(props, CFrame.new(-208, HEAD, -134), 2)
 for _, p in { { -244, 2 }, { -232, -62 }, { -270, -64 }, { -214, -84 } } do
 	L.lantern(props, V(p[1], HEAD, p[2]), p[1] == -244)
 end
--- lamps up Beacon Road
+
 for i = 1, 3 do
 	local t = i / 4
 	L.lantern(props, V(-120 - 80 * t, ROW + 20 * t, -11.4), false, 10)
 end
 
--- ===== Spawns =====
 L.groundSpawn(spawns, "GroundSpawn_Head_NW", V(-300, HEAD, -116), ZONE)
 L.groundSpawn(spawns, "GroundSpawn_Head_SW", V(-298, HEAD, 6), ZONE)
 L.groundSpawn(spawns, "GroundSpawn_Head_Centre", V(-262, HEAD, -44), ZONE)

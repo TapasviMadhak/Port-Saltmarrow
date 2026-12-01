@@ -1,6 +1,4 @@
--- Boarded windows. Zombies tear planks off from outside; players hold F (ProximityPrompt on the
--- InsidePoint) to rebuild them one at a time for a per-round-capped credit reward.
--- State lives in the barricade model's "Planks" attribute; plank parts just mirror it.
+
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14,7 +12,7 @@ local PlayerStateManager = require(script.Parent.PlayerStateManager)
 
 local BarricadeManager = {}
 
-BarricadeManager.Changed = Signal.new() -- (barricade, planks)
+BarricadeManager.Changed = Signal.new()
 
 local byName: { [string]: Model } = {}
 local prompts: { [Model]: ProximityPrompt } = {}
@@ -49,7 +47,7 @@ local function apply(barricade: Model)
 		local present = i <= count
 		plank.Transparency = if present then 0 else 1
 		plank.CanCollide = present
-		plank.CanQuery = false -- bullets pass through boards
+		plank.CanQuery = false
 	end
 	local prompt = prompts[barricade]
 	if prompt then
@@ -121,14 +119,13 @@ local function setup(instance: Instance)
 	apply(barricade)
 end
 
--- Tag removed (or barricade destroyed): drop the prompt and forget the barricade.
 local function teardown(instance: Instance)
 	if not instance:IsA("Model") then
 		return
 	end
 	local prompt = prompts[instance]
 	if prompt then
-		prompt:Destroy() -- also disconnects its Triggered handler
+		prompt:Destroy()
 		prompts[instance] = nil
 	end
 	if byName[instance.Name] == instance then

@@ -2,6 +2,14 @@
 
 Guidance for AI agents working in this repository. The game is called **Saltmarrow**: an original co-op zombies shooter. Keep it original — no names, layouts, perks or weapons from existing games.
 
+## Rule #1: NEVER write comments in code
+
+The owner does not read code; debugging is the agent's job. A comment lets an agent skim past a block on its description while the bug is still inside it. So:
+- No `--` comments or `--[[ ]]` blocks in any `.luau`/`.lua` file (`src/` and `tools/`). The only allowed `--` line is the `--!strict` directive on line 1.
+- Convey intent through clear names and small functions instead.
+- Never trust a description of code; read the code itself.
+- If you see a comment, delete it. Explanations belong in `CLAUDE.md` or the reply, not in code.
+
 ## Repository & Workflow
 
 Scripts are authored locally in `src/` (source of truth) and pushed to Roblox Studio via `tools/sync.mjs`. There is no Rojo.
@@ -22,6 +30,8 @@ node tools/harbor/build.mjs       # Rebuild entire map & verify: base, lighting,
 node tools/harbor/build.mjs zone3 # Rebuild a single zone, rerun daylight & verify
 node tools/harbor/build.mjs lighting   # Re-apply lighting only
 node tools/run-luau.mjs <file.luau>    # Run any Luau file in Studio (edit context)
+node tools/stage.mjs <1-6|boat|off>    # Make the next Play start at that stage (Studio only; "off" = normal lobby)
+node tools/compile-check.mjs           # Compile every .luau in src/ and tools/ inside Studio
 ```
 
 > **Rule:** Always edit `src/` and run `tools/sync.mjs`. Never edit scripts directly in Studio.
@@ -36,15 +46,15 @@ Round-based co-op zombie survival shooter set in **Port Saltmarrow** (an origina
 - **Server Authority:** All stateful logic (credits, health, damage, waves, doors, keys, inventory) is validated and owned by the server. Clients send intents only (`FireWeapon`, `Interact`).
 - **Entry Points:** Single server entry (`src/server/Main.server.luau`) and single client entry (`src/client/Main.client.luau`). Two-phase bootstrap: call `init()` on all modules before `start()`.
 - **Communication:** Server creates all Remotes up-front from `Shared/Remotes.luau`. Remote payload types live in `Shared/Types.luau`. No ad-hoc remotes.
-- **State Replication:** Replicated match state lives as attributes on `ReplicatedStorage.GameState` (Round, Phase, PowerOn, UnlockedZones, ClearedZoneWaves, CurrentZoneWaveCleared, FoundKeys, ObjectiveChecklist, HintTargetPos, HintTargetLabel, StageDirectorText, MissionText, NextZoneGoal, TeamCredits, ExfilAvailable, ExfilBellPos, ExfilBossHP, ExfilBossMaxHP).
+- **State Replication:** Replicated match state lives as attributes on `ReplicatedStorage.GameState` (Round, Phase, PowerOn, UnlockedZones, ClearedZoneWaves, CurrentZoneWaveCleared, FoundKeys, ObjectiveChecklist, GuideAction, GuidePlace, GuideKind, GuideStage, GuideStepId, HintTargetPos, NextZoneGoal, TeamCredits, ExfilAvailable, ExfilBoarding, ExfilBossHP, ExfilBossMaxHP) plus the `GuideTarget` ObjectValue inside it.
 - **Tag-Driven Map (CollectionService):** Map objects are data models with attributes, not scripts. Managers bind via `CollectionService` handling both added and removed instances.
 - **Economy:** Team-pooled costs for doors and exfil (`Economy.teamCost`, `trySpendPooled`). Payouts and multipliers managed strictly through `EconomyManager`.
 
 ### System Structure
-- **Server (`src/server/Systems/`):** `LobbyManager`, `SupplyManager`, `WaveManager`, `ZombieAI`, `EconomyManager`, `WeaponSystem`, `InteractionManager`, `MissionManager`, `EscapeManager`, `PlayerStateManager`, `DropManager`, `BarricadeManager`, `MapService`, `StudioBridge`, `DevCommands`.
-- **Client (`src/client/Controllers/`):** `WeaponController`, `HudController`, `MinimapController`, `MovementController`, `SoundController`, `DevController`.
+- **Server (`src/server/Systems/`):** `LobbyManager`, `SupplyManager`, `WaveManager`, `ZombieAI`, `EconomyManager`, `WeaponSystem`, `InteractionManager`, `MissionManager`, `EscapeManager`, `PlayerStateManager`, `DropManager`, `BarricadeManager`, `MapService`, `GuideManager`, `HintManager`, `SpawnPicker`, `StageSetup`, `StudioBridge`, `DevCommands`.
+- **Client (`src/client/Controllers/`):** `WeaponController`, `HudController`, `MinimapController`, `MovementController` (sprint, slide, FOV), `GuideController` (path, marker, highlight), `SoundBank` (playback engine), `SoundController`, `ZombieAudioController`, `LanceShowcase`, `DevController`.
 - **Shared (`src/shared/`):** `Net`, `Remotes`, `Signal`, `Tags`, `Types`, `WeaponVisual` (builds the held gun and first-person viewmodel from `ReplicatedStorage.WeaponModels`), `UiTheme` (the one palette and font set every HUD/minimap/billboard uses: tarred-plank panels, sailcloth text, signal-yellow / flag-red / sea-glass accents; Merriweather for big numbers and titles, Source Sans for the rest; sentence case, no ALL-CAPS labels).
-- **Shared Config (`src/shared/Config/`):** `Weapons`, `Zombies`, `Waves`, `Economy`, `Perks`, `PowerUps`, `Missions`, `Exfil`, `Sounds`, `PlayerConfig`.
+- **Shared Config (`src/shared/Config/`):** `Weapons`, `Zombies`, `Waves`, `Economy`, `Perks`, `PowerUps`, `Missions`, `Exfil`, `Hints`, `Sounds`, `PlayerConfig`.
 
 ---
 
@@ -55,8 +65,45 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 - **Y=14 (`L.ROW_Y`):** Lantern Row terrace.
 - **Y=34 (`L.HEAD_Y`):** Beacon Head & Lighthouse.
 
+### Movement
+- Walk 18, sprint 28 (`PlayerConfig`). `MovementController` applies speed on the client at once; the server mirrors it in `PlayerStateManager`.
+- **Slide:** C or Left Ctrl while sprinting on the ground (`PlayerConfig.Slide`). The client drives a planar `LinearVelocity`, camera drop and FOV; the `Slide` remote only makes the server pose the body lean for other players. Jump cancels it.
+
+### Difficulty and zombie budget
+- All wave scaling is table-driven in `Config/Waves` and stops growing at `DifficultyCapRound` (8). Do not add open-ended growth: the owner found late rounds unplayable.
+- Never more than `Zombies.MaxAlive` (20) zombies alive; `ZombieAI.spawn` enforces it for waves, forge, escape and dev spawns. The owner saw heavy lag around 30.
+- `SpawnPicker` spawns at one of the 3 spawn points closest to a player (height difference weighted x4, none within 18 studs). Walkers and hounds more than 110 studs from everyone for 5s despawn and come back near the crew.
+- Keep path searches budgeted (`MaxConcurrentPaths`, `PathRetryDelay`, longer repath delay when far).
+
+### Zombies up close
+- Zombies must not collide with players or each other (`MapService` groups). Every standing player part stays in `Players` and every downed one in `Downed`; neither collides with `Zombies`. A part left in `Default` lets zombies climb up the player (the cause of the "zombies stacking" report). `Climbing` is disabled on zombie humanoids.
+- Spacing is done by steering, not physics (`Zombies.Crowd`): near a target a zombie holds a spot `AttackRange * StandOffFraction` away, pushed apart from neighbours, facing the target through an `AlignOrientation`. A spot counts only if its floor is within `MaxStep` of the target's feet and nothing blocks the line to it, so nobody is steered onto rails, bollards or into water. With no valid spot the zombie walks up and stops at stand-off distance.
+- A player can still push through zombies while moving, so a crowd cannot body-trap them.
+
+### Recoil
+- The owner asked once for a little more (values raised about 1.5x). `Weapons[id].Recoil = { Kick, Limit }` in degrees: each shot tilts the camera up by `Kick`, never past `Limit` in total, and the view returns after `PlayerConfig.Recoil.RecoverDelay`. The owner wants it only for feel: keep it small (LMG smallest). `WeaponController` applies only the per-frame change, after the camera step, so mouse look is untouched.
+- Any screen the player must click needs a visible button with `Modal = true` (first person locks the mouse) and `UserInputService.MouseIconEnabled = true` while it shows, as the end screen does.
+
+### Fire rate
+- The client keeps an automatic gun's average rate by carrying up to `CADENCE_CARRY` of a late frame into the next shot. The server must tolerate the same drift: `WeaponSystem` accepts a shot `FIRE_SLACK` early and keeps its schedule while a shot is less than `FIRE_CARRY` late. A stricter check silently drops damage on shots the player saw and heard.
+- A semi-automatic click that lands up to 0.2s early is queued, not discarded. Pistol is 6 shots a second.
+- Every `*Fire` sound cue has `Steal = true`, so a full voice limit ends the oldest copy instead of muting the new shot (the cause of the rifle sound cutting out).
+
+### Guidance
+- `GuideManager` (server) works out the one current step every 0.25s and finds the real map instance through tags; never hardcode target positions. `GuideController` (client) draws a walkable chevron path, an edge-of-screen marker with distance, and a Highlight.
+- **Hints are rationed (owner's rule: constant guidance is boring).** Nothing may point at the objective until the player spends a hint with `H`: no path, marker, Highlight or minimap goal emphasis (all gated on `GuideController.isHintActive()`). Each player gets `Hints.PerStage` (2) per stage, tracked by `HintManager` per `GuideStage`. A hint lasts `Hints.Duration` (15s) and ends early when that step completes, so it never reveals the next target. A press with nothing to point at, or while one is showing, costs nothing; zombie hunting works at `Hints.HuntBelow` (5) or fewer. No hints in the lobby; a match restart resets the count.
+- There is no top card (the owner had it removed). `HudController` shows the current step as outlined text that fades after 5s. It reappears only when `GuideStepId` or `GuideKind` changes (not when counts or amounts change), when a hint starts, or on `J`. The left-hand checklist is **open by default** (owner's request); `J` hides and shows it. At the final stage on a 576px-high view it leaves 46px below a solo crew panel, so extra crew rows can overlap the money panel on small screens. The Titan health bar stays up during the escape fight. Add new objectives as steps in `GuideManager`.
+
+### Sound (the owner calls it central to making the game fun)
+- Every sound is a named cue in `Config/Sounds.Cues` (asset ids, group, target `Level`, pitch, jitter, length, cooldown, voice limit, 3D range, delayed `Layers`). Gameplay code only names a cue: client `SoundBank.play`, or server `PlayCue(name, position?)`. `SoundController` derives most cues from replicated state; `ZombieAudioController` voices zombies in 3D (server bumps an `AttackCount` attribute per swing). `Notify` is silent except `Error`, which buzzes.
+- **Never play a freshly created `Sound`:** it starts about 0.47s late even after the asset is preloaded. `SoundBank` keeps one loaded template per id and clones it (0.02s).
+- `Sounds.Clips` holds each asset's measured lead-in and loudness peak; playback skips the silence and sets volume to `Level / Peak`. A new asset needs an entry, measured from a playtest client by sampling `PlaybackLoudness` against `TimePosition` (a muted `SoundGroup` still measures; edit mode does not play).
+- New audio comes from the verified ProSoundEffects library (creator 7462895450): `AssetService:SearchAudio` with `AudioSubType = SoundEffect`, `Artist = "Pro Sound Effects"`, single or two-word keywords. Do not use user uploads ripped from other games. The gun fire and reload ids predate this rule.
+- F8 console → **Soundboard** plays any cue by name, so the owner can audition them.
+- The owner said the first Lance shot sounded like a camera click: its clip had 0.3s of sound. Judge a weapon clip by its loudness over time, not its title. `LanceOptionB` and `LanceOptionC` are spare Lance shots on the soundboard.
+
 ### Lobby, team play, healing
-- **Lobby (`LobbyManager`, map `SaltmarrowMap.Lobby`, Gull Rock at x≈180 z≈386):** every match starts with `Phase = "Lobby"`. Max 4 players (extras are kicked with a message). Everyone stands on the ferry Kittiwake (`LobbyBoarding` box) and the leader — the earliest joiner still in the server — rings the `LobbyBell` at the gangway head; then all land on the Ferry Pier. After Victory/GameOver the crew returns to the rock. MissionManager leaves the checklist to LobbyManager while in the lobby.
+- **Lobby (`LobbyManager`, map `SaltmarrowMap.Lobby`, Gull Rock at x≈180 z≈386):** every match starts with `Phase = "Lobby"`. Max 4 players (extras are kicked with a message). Everyone stands on the ferry Kittiwake (`LobbyBoarding` box) and the leader — the earliest joiner still in the server — rings the `LobbyBell` at the gangway head; then all land on the Ferry Pier. After Victory/GameOver the crew returns to the rock. `GuideManager` skips the Lobby phase; `LobbyManager` publishes the checklist and guide fields there.
 - **Downed:** a downed player lies face-down and crawls (root rig attachment tilted, body in the `Downed` collision group, camera lowered), zombies ignore them, teammates see a "needs a revive" marker and hold F to revive.
 - **Zombie targeting (`ZombieAI` threat):** damage a player deals to zombies builds threat (half-life 3s); zombies chase the biggest threat within 160 studs, else the nearest player, and always swing at whoever is in reach. One player can pull the horde while another revives.
 - **Damage pacing:** at most one hit per player per `PlayerConfig.HitCooldown` (0.35s).
@@ -64,7 +111,7 @@ Built procedurally via `tools/harbor/*.luau` (`lib.luau` is prefixed to every st
 
 ### Linear Progression Flow (`1 → 2 → 5 → 3 → 4 → 6 → Exfil`)
 
-Waves never stop: a 12s break (`Waves.IntermissionTime`) then the next round, whether or not the team has opened the next zone; the first time a zone is cleared the break is 30s (`Waves.ObjectiveBreak`) so players can reach its objectives. `GameState.NextWaveAt` drives the HUD "Next wave in Ns" countdown. A zone's doors, keys, switches, fuses and lance parts unlock once **one wave that started with that zone open** has been cleared (`WaveManager.isZoneWaveCleared`); after that they work mid-wave. Remaining 1–3 stragglers enrage after 15s of inactivity. Players have `[J]` to collapse/expand the compact checkmark objective UI and `[H]` for an on-demand 20s-cooldown Scout Hint arrow + bearing.
+Waves never stop: a 6s break (`Waves.IntermissionTime`) then the next round, whether or not the team has opened the next zone; the first time a zone is cleared the break is 18s (`Waves.ObjectiveBreak`) so players can reach its objectives. `GameState.NextWaveAt` drives the HUD "Next wave in Ns" countdown. A zone's doors, keys, switches, fuses and lance parts unlock once **one wave that started with that zone open** has been cleared (`WaveManager.isZoneWaveCleared`); after that they work mid-wave. A zone opened mid-wave also counts if at least half that wave is still left (`Waves.MidWaveCreditFraction`). Remaining 1–3 stragglers enrage after 7s of inactivity (`Waves.StragglerEnrageDelay`). Leaving Zone 3 needs lighthouse fuse 1 and leaving Zone 4 needs fuse 2 (`Missions.GateFuses`), so nobody has to walk back across the map for them.
 
 1. **Zone 1 (Ferry Pier, Spawn) → Zone 2 (Quay):**
    - Clear Wave 1 & buy door `Barrier_FerryPier_to_Quay` ($750 team-pooled).
@@ -76,15 +123,17 @@ Waves never stop: a 12s break (`Waves.IntermissionTime`) then the next round, wh
    - Unlock `Barrier_Quay_to_Cannery` ($0, requires `Key_Cannery`).
 4. **Zone 3 (Cannery) → Zone 4 (Lantern Row):**
    - Clear Cannery wave, turn on Cannery Dynamo (`PowerSwitch`).
+   - Strongroom digit 2 is on the freestanding Shift Board facing the Cannery's front door (the owner did not want it next to the shotgun wall buy).
    - Collect `Key_UpperLobby` ("UPPER LOBBY KEY") from Cannery Foreman's desk.
    - Unlock `Barrier_Quay_to_Row_KipperStairs` ($0, requires Power ON + `Key_UpperLobby`).
 5. **Zone 4 (Lantern Row) → Zone 6 (Beacon Head):**
    - Clear Upper Lobby wave, collect `Key_Lighthouse` ("LIGHTHOUSE KEY") from Customs House counter.
    - Unlock `Barrier_Row_to_BeaconHead` ($0, requires `Key_Lighthouse`), ascending the `BeaconRoad` stone stairway.
 6. **Endgame / Exfil (Fish Pier):**
-   - Clear a Beacon Head wave, then forge the **Stormglass Lance** (`PlasmaRay`): 3 `QuestPart`s on the headland (Fog Signal House compressor, sheep fold, upturned dinghy) → `WeaponBench_StormForge` at the foot of the signal mast, which charges for 45s only while a player stands within 22 studs, under its own horde (walkers, hounds, 2 brutes). Each player then takes a lance from the forge. It deals 3× damage to the Dockyard Titan (`BossMultiplier`) and is not in the Mystery Box. The `LampSwitch` stays locked until the lance exists.
-   - Gather 3 Lamp Fuses (`LampFuse` 1-3) → Insert into `FuseSocket`s → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`), activating the Fish Pier signal beacon.
-   - Ring Fish Pier bell (`ExfilPoint`, $5000 team-pooled) to moor the Pilot Rescue Boat with a 55-stud Extraction Zone ring, top-center timer, Dockyard Titan boss HP bar, and out-of-zone warning/return arrow. Victory upon clearing hostiles inside the Fish Pier zone (or surviving 90s with Titan defeated inside zone).
+   - When the forge finishes, `MissionManager` publishes `GameState.LancePedestal` and the client `LanceShowcase` shows a spinning Lance, beam, outline and label there for every player who is not carrying one. This is a deliberate exception to hint rationing: the owner said players could not tell what had happened.
+   - Clear a Beacon Head wave, then forge the **Stormglass Lance** (`PlasmaRay`): 3 `QuestPart`s on the headland (Fog Signal House compressor, sheep fold, upturned dinghy) → `WeaponBench_StormForge` at the foot of the signal mast, which charges for 25s only while a player stands within 22 studs, under its own horde (walkers, hounds, 2 brutes). Each player then takes a lance from the forge. It deals 3× damage to the Dockyard Titan (`BossMultiplier`) and is not in the Mystery Box. The `LampSwitch` stays locked until the lance exists.
+   - Gather 3 Lamp Fuses (`LampFuse` 1-3) → one interaction with any `FuseSocket` inserts every carried fuse → Flip `LampSwitch` to ignite the Saltmarrow Light (`BeaconLamp`), activating the Fish Pier signal beacon.
+   - Ring the Fish Pier bell (`ExfilPoint`, $3500 team-pooled). `EscapeManager` docks a pilot boat past the pier end with a Dockyard Titan and a small escort. There is no timer. Killing the Titan opens the `ExfilGate`; Victory when every standing player is on the boat. The only loss is the whole crew going down. The boat's railings carry 16-stud invisible walls, so nobody can fall in. Water rescue returns a player to their last dry footing, never to another part of the map.
 
 ### Sealed Shortcuts & Barriers
 5 permanent barricades (`CanCollide = true`, not buyable) enforce the linear sequence:
@@ -98,6 +147,7 @@ Waves never stop: a 12s break (`Waves.IntermissionTime`) then the next round, wh
 - `ZombieSpawn` (attributes: `ZoneId`, optional `Barricade`, `Kind=Ground`)
 - `BuyableDoor` (attributes: `Cost`, `FromZone`, `ToZone`, optional `RequiredKey`, `RequiresPower`, `DoorLabel`; PrimaryPart = `Blocker`)
 - `ObjectiveKey` (attributes: `KeyId`, `Label`, `ZoneId`)
+- `ExfilGate` (pier-end railing and barrier that open for boarding; `boundary.luau` leaves a matching gap), `ExfilBoard` (made at runtime on the boat deck)
 - `Barricade`, `WallBuy`, `PerkMachine`, `MysteryBoxSpot`, `UpgradeStation`, `PowerSwitch`, `AmmoCache`, `LootChest`, `ExfilPoint`, `PlayerBound`
 
 ---
@@ -113,8 +163,12 @@ Roblox Studio connects via MCP server (`localhost:58741`). Since MCP playtest ou
 4. Send dev commands: `node tools/bridge.mjs send <cmd>`
 5. Stop playtest: `node tools/bridge.mjs send stop`
 
+### Scripted playtests
+MCP cannot run code in, or send keys to, a running playtest. To test, add a temporary `Script` / `LocalScript` named `Temp*` with `tools/run-luau.mjs`, start the playtest, then **delete them from the edit place straight away** (the running test keeps its copy). If Studio closes or autosaves while they are still there, they ship in the saved place and hijack the next Play. Check for leftover `Temp*` scripts after any interrupted session. Client prints reach the bridge log only when prefixed `[Client]` and are cut at 500 characters. `execute_luau` stops collecting output once a script yields, so run waiting code in `task.spawn` and read the result from a second call. Signals are deferred: `task.wait()` before reading what a `DescendantAdded` handler recorded. The bridge log keeps earlier runs, so wait for a new line, not just any match. A probe that teleports the player must first confirm the spot is open floor at deck height (one "edge" test put the player inside a pillar and gave a false result; a water edge needs a downward ray that hits `Water`). A `ProximityPrompt` can be pressed from a client script with `InputHoldBegin` only while it is shown, so aim the camera at it first.
+
 ### In-Game Dev Commands (F8 Console or Bridge)
 - `start` — Sail from the lobby without boarding (solo testing)
+- `stage <1|2|3|4|5|6|boat>` — Restart the match fast-forwarded to that stage (`StageSetup`); also buttons at the top of the F8 console
 - `use <Bandage|FirstAid>` — Use a supply (same path as Q / E)
 - `cam` — Toggle a third-person camera (check poses and models)
 - `god` / `bot` — Invulnerability and auto-aim combat bot
@@ -135,9 +189,11 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 - Flicker comes from two parts sharing a face plane: offset surface detail by at least 0.05.
 - `L.DAYTIME = true` builds street lamps unlit, and the `daylight` step switches off every light not in `INDOOR_LIGHTS`, so the sun alone casts the outdoor shadows.
 - Smooth terrain renders ~2 studs above its fill: always use `L.terrainBox`. Water only fills empty cells.
-- Gun models: `node tools/run-luau.mjs tools/weapon-models.luau` builds `WeaponModels.LMG` and `.StormglassLance` (part-built, `FixedFinish` attribute); run it before weapon-colors.
+- Gun models: `node tools/run-luau.mjs tools/weapon-models.luau` builds all seven in `ReplicatedStorage.WeaponModels`, part by part (+Z forward, `HandleAttachment` at the real grip, `TipAttachment` at the muzzle). **This is the look the owner asked for on every gun** (separate gunmetal, steel, walnut and brass parts plus one signature detail each); never go back to single-mesh or flat-painted guns. Pistol grips lean **back**: the bottom sits toward the stock, which with +Z forward is a positive pitch (the owner caught them all leaning forward). The first run backed the old mesh kit up to `ServerStorage.OriginalWeaponKit`. After changing a gun, rebuild the zones that have wall buys (`build.mjs zone1` ... `zone6`): `L.mountGun` fits each copy inside its chalk outline.
+- Upgraded guns (`WeaponVisual.applyTint`) blend metal toward the upgrade colour by brightness and keep wood, glass and cloth. First-person distance is set once in `WeaponController` (`viewGrip`); do not move grip attachments for it, or teammates see guns floating off the hand.
+- The owner found the sun too bright: keep `lighting.luau`'s low sun rays, zero atmosphere glare, soft bloom and small `SunAngularSize`.
 - Cipher digits: once read, a `CipherDigit` billboard stays over each strongroom clue until the match resets.
-- Gun textures: Roblox stopped serving four of the weapon kit textures (rifle, pistol, SMG, sniper). `node tools/run-luau.mjs tools/weapon-colors.luau` paints those guns gunmetal/walnut and restores any texture that loads again; rerun it after replacing `WeaponModels` or rebuilding wall-buys.
+- `tools/weapon-colors.luau` is obsolete (it only painted the old mesh kit and skips part-built guns). It is still in the repo; nothing needs to run it.
 - If everything turns invisible or grey at once (zombies, guns) and the output shows `HTTP 403` on assets, Studio's Roblox login is broken (it happened once when the account was locked): fix the login, not the code.
 - Sign lettering: `L.label` maps painted boards (`Enum.Font.Antique` callers) to Merriweather and machine/gate plates (`GothamBlack`) to Oswald, with a margin; keep new signs on those two.
 - Not settable over MCP (user runs it in the command bar): `game.Lighting.Technology = Enum.Technology.Future; game.MaterialService.Use2022Materials = true`.
@@ -152,13 +208,10 @@ MCP `capture_screenshot` returns nothing. Use `SHOT_DIR=<dir> bash tools/look.sh
 
 ---
 
-## Current Status (2026-11-17)
+## Current Status (2026-12-01)
 
-- **Cleanup:** the retired first map and everything tied to it (its generator, reference image and video, backups, plan file, legacy `workspace.Map` code path, `ServerStorage.MapBackups`) were deleted on 2026-11-17.
-
-- **Codebase:** All 38 Luau scripts across Shared, Server, and Client are synced and pass compile & live Studio playtest checks with 0 script errors (wave-clear gating, `[H]`/`[J]` checklist UI, top-center Exfil HUD, and Victory flow verified).
-- **Map:** Port Saltmarrow is built (`SaltmarrowMap`) with `VERIFY OK`, including the cleared `BeaconRoad` stairway corridor (`Y=14..34`) and `TowerEntranceStairs` into `SaltmarrowLight`.
-- **Next Steps:**
-  1. Save place file in Studio (`Ctrl+S` on `Place1.rbxl`).
-  2. Full co-op playtest walkthrough (Ferry Pier spawn → key collection → Cannery power → Beacon Head ignition → Fish Pier exfil).
-  3. Final visual polish on weapon viewmodels and hold animations if desired.
+- **Verified in solo scripted playtests:** every `stage` jump; each guide step resolving to a real instance; a lobby-to-Victory run that pressed the real prompts (waves cleared with `killall`, player teleported between targets); gate stays shut without its fuse; 20-zombie cap; stragglers returning to the crew; water rescue; boat gate, railings and boarding; hint limit (hidden by default, 2 per stage, refusals, expiry, reset), with the `UseHint` request sent by a test script; all 99 sound cues audible and starting within 0.25s (measured, not listened to); combat, zombie, round, purchase, power-up, downed, door and escape cues firing in live play.
+- **Owner verdict:** likes the sound effects ("good so far").
+- **Also verified:** zombie spacing standing, after a revive, walking, on the Beacon Road steps and at a ferry pier water edge (no climbing, none fell); recoil stopping at each gun's limit and returning to aim; end screen button `Modal` with the cursor shown (not clicked with a real mouse); rifle, SMG, LMG and pistol shots each making a sound and being counted by the server, including with uneven shot timing; rifle, SMG and LMG recoil reaching their limits; step messages fading and returning on a hint (the `J` key was not pressed); the forge charging for real, the Lance highlight appearing, the real prompt giving the Lance and hiding it, it returning after a weapon swap and clearing on restart; new Lance cues starting within 0.02s and all 8 test shots counted; all guns, wall displays and the Shift Board checked in screenshots (not every gun in first person).
+- **Not yet verified:** recoil and zombie crowding as felt by a human player, difficulty and lag as felt by a human player, real key presses, F8 stage and soundboard buttons, two or more players.
+- **Next Steps:** owner judges the new guns, Lance sound and highlight, and Shift Board spot; playtest of the step messages, recoil, rifle sound, pistol and sun; co-op test; weapon viewmodel polish.

@@ -1,10 +1,10 @@
 --!strict
--- Power-up drops.
+
 local PowerUps = {
 	DropChance = 0.03,
 	MaxDropsPerRound = 4,
-	Lifetime = 25, -- seconds a drop floats before vanishing
-	Duration = 30, -- timed effects (InstaKill, DoublePoints)
+	Lifetime = 25,
+	Duration = 30,
 	PickupRadius = 5,
 
 	Types = {

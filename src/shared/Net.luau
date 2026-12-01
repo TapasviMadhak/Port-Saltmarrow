@@ -1,5 +1,4 @@
--- Remote access wrapper. Server side creates every remote from Remotes.luau once and routes
--- client->server traffic through a per-player token-bucket rate limiter before any handler runs.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -42,8 +41,6 @@ local function remote(name: string): RemoteEvent
 	return folder:WaitForChild(name) :: RemoteEvent
 end
 
--- ===== Server API =====
-
 type Bucket = { tokens: number, last: number }
 local buckets: { [Player]: { [string]: Bucket } } = {}
 
@@ -76,7 +73,6 @@ end
 
 export type ListenOptions = { rate: number?, burst: number? }
 
--- Handle a client->server event. `rate` = sustained calls/second allowed, `burst` = bucket size.
 function Net.on(name: string, handler: (Player, ...any) -> (), options: ListenOptions?)
 	assert(IS_SERVER, "Net.on is server-only")
 	local rate = (options and options.rate) or 10
@@ -101,8 +97,6 @@ function Net.fireAll(name: string, ...: any)
 	assert(IS_SERVER, "Net.fireAll is server-only")
 	remote(name):FireAllClients(...)
 end
-
--- ===== Client API =====
 
 function Net.send(name: string, ...: any)
 	assert(not IS_SERVER, "Net.send is client-only")

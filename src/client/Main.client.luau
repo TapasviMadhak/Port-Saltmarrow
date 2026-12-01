@@ -1,4 +1,4 @@
--- THE client entry point. Every controller is a ModuleScript in ./Controllers with optional init()/start().
+
 local Controllers = script.Parent:WaitForChild("Controllers", 10)
 
 local loaded: { [string]: any } = {}

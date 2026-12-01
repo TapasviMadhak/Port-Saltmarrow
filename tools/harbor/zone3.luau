@@ -1,5 +1,4 @@
--- Zone 3: THE CANNERY. Wharf (Y=4) x[-230,-130], z[30,130] plus the stair yard x[-130,-118], z[6,70].
--- Saltmarrow Canning Co. works (power), the smokestack, and the Cliff Stairs up to Beacon Head.
+
 local Z = L.zone("Zone3_Cannery")
 local M, C, H = L.M, L.C, L.H
 local ZONE = "3"
@@ -12,9 +11,8 @@ local function V(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
 end
 
--- ===== Ground =====
 L.pad(street, "WharfPad", CFrame.new(-180, 0, 80), Vector2.new(100, 100), Q, M.Concrete, Color3.fromRGB(120, 118, 112), M.Cobblestone)
-for _, x in { -140, -134 } do -- wharf crane rails
+for _, x in { -140, -134 } do
 	L.box(street, "WharfRail", CFrame.new(x, Q + 0.08, 86), Vector3.new(0.4, 0.16, 84), M.Metal, H.iron, { CanCollide = false })
 end
 L.box(street, "WharfCopingS", CFrame.new(-180, Q + 0.3, 129.3), Vector3.new(100, 0.6, 1.4), M.Slate, H.stoneDark)
@@ -23,7 +21,6 @@ L.box(street, "WharfCopingE", CFrame.new(-130.7, Q + 0.3, 100), Vector3.new(1.4,
 L.bollardRow(props, V(-224, Q, 127), V(-136, Q, 127), 16)
 L.bollardRow(props, V(-132.6, Q, 76), V(-132.6, Q, 122), 15)
 
--- ===== Cannery gate (from the Quay) at x=-118, z[30,70] =====
 L.wall(Z, V(-118, Q, 30), V(-118, Q, 70), { height = 12, thickness = 1.4, mat = M.Brick, color = C.brickRed, trimColor = H.cream, openings = { { at = 20, w = 16, h = 12 } } }).Name = "CanneryGateWall"
 for _, z in { 41.2, 58.8 } do
 	L.box(Z, "GatePier", CFrame.new(-118, Q + 7.5, z), Vector3.new(2.6, 15, 2.6), M.Brick, C.brickDark)
@@ -35,7 +32,6 @@ local arch = L.board(Z, CFrame.lookAt(V(-117.5, Q + 13.6, 50), V(-80, Q + 13.6, 
 arch.Name = "GateSign"
 L.barrier(nodes, "Barrier_Quay_to_Cannery", L.frameAlong(V(-118, Q, 50), V(0, 0, 1)), 15.4, 0, "2", ZONE, { signText = "BOLT CUTTERS", requiredKey = "Key_Cannery", doorLabel = "Canning Co. Gate" })
 
--- ===== The works: x[-222,-146], z[58,122] =====
 local works = L.building(Z, {
 	name = "Cannery",
 	center = V(-184, Q, 90),
@@ -48,7 +44,7 @@ local works = L.building(Z, {
 	floorMat = M.Concrete,
 	floorColor = Color3.fromRGB(110, 110, 108),
 	N = {
-		{ at = 38, w = 14, h = 12 }, -- loading door
+		{ at = 38, w = 14, h = 12 },
 		{ at = 12, w = 8, h = 6, sill = 5, glass = true },
 		{ at = 64, w = 8, h = 6, sill = 5, glass = true },
 		{ at = 12, w = 8, h = 4, sill = 16, glass = true },
@@ -71,7 +67,7 @@ local works = L.building(Z, {
 	},
 })
 L.gable(works, "Roof", CFrame.new(-184, Q + 25, 90), Vector2.new(76, 64), 12, M.CorrodedMetal, Color3.fromRGB(96, 84, 76), 1.6)
-for _, x in { -206, -184, -162 } do -- roof ventilators
+for _, x in { -206, -184, -162 } do
 	L.box(works, "Ventilator", CFrame.new(x, Q + 38, 90), Vector3.new(8, 3, 5), M.CorrodedMetal, Color3.fromRGB(80, 72, 66))
 	L.box(works, "VentilatorCap", CFrame.new(x, Q + 39.8, 90), Vector3.new(9.4, 0.5, 6.4), M.CorrodedMetal, Color3.fromRGB(70, 64, 60))
 end
@@ -79,13 +75,13 @@ L.board(works, CFrame.lookAt(V(-184, Q + 19.4, 57.6), V(-184, Q + 19.4, 20)), "S
 L.wallLamp(works, CFrame.lookAt(V(-194, Q + 13.5, 57.8), V(-194, Q + 13.5, 20)))
 L.wallLamp(works, CFrame.lookAt(V(-174, Q + 13.5, 57.8), V(-174, Q + 13.5, 20)))
 L.wallLamp(works, CFrame.lookAt(V(-145.8, Q + 11.5, 84), V(-120, Q + 11.5, 84)))
--- sliding loading door, half open
+
 L.box(works, "SlidingDoor", CFrame.new(-195, Q + 6, 57.2), Vector3.new(8, 12, 0.5), M.CorrodedMetal, Color3.fromRGB(96, 84, 76))
 L.box(works, "DoorTrack", CFrame.new(-190, Q + 12.5, 57.2), Vector3.new(30, 0.4, 0.6), M.Metal, H.iron)
 
-do -- interior, floor Y=4.4
+do
 	local fy = Q + 0.4
-	-- two canning lines with conveyors and tins
+
 	for li, lx in { -204, -172 } do
 		local z0, z1 = 66, 100
 		L.box(works, "ConveyorBed", CFrame.new(lx, fy + 2.6, (z0 + z1) / 2), Vector3.new(3, 0.5, z1 - z0), M.Metal, H.iron)
@@ -100,15 +96,15 @@ do -- interior, floor Y=4.4
 				L.cyl(works, "Tin", CFrame.new(lx + ((z % 3) - 1) * 0.3, fy + 3.5, z), 0.9, 1, M.Metal, H.brass, { CanCollide = false })
 			end
 		end
-		-- filling machine straddling the line
+
 		L.box(works, "Filler", CFrame.new(lx, fy + 6.5, 76), Vector3.new(5, 6, 5), M.Metal, H.seaGreen)
 		L.box(works, "FillerHopper", CFrame.new(lx, fy + 10.6, 76), Vector3.new(4, 2.2, 4), M.Metal, H.iron)
 		L.cyl(works, "FillerPipe", CFrame.new(lx, fy + 17, 76), 0.8, 11, M.Metal, H.iron)
-		-- seamer at the end of the line
+
 		L.cyl(works, "Seamer", CFrame.new(lx, fy + 5, 96), 3.4, 4.4, M.Metal, H.seaGreen)
 		L.cyl(works, "SeamerWheel", CFrame.new(lx + 2, fy + 5.4, 96) * CFrame.Angles(0, 0, math.rad(90)), 2.6, 0.4, M.Metal, H.iron)
 	end
-	-- retort boilers along the west wall
+
 	for _, z in { 70, 88, 106 } do
 		L.cyl(works, "Retort", CFrame.new(-214, fy + 4.6, z) * CFrame.Angles(math.rad(90), 0, 0), 7, 13, M.CorrodedMetal, Color3.fromRGB(104, 88, 76))
 		L.cyl(works, "RetortDoor", CFrame.new(-214, fy + 4.6, z + 6.7) * CFrame.Angles(math.rad(90), 0, 0), 6, 0.6, M.Metal, H.iron)
@@ -119,7 +115,7 @@ do -- interior, floor Y=4.4
 		L.cyl(works, "Gauge", CFrame.new(-210.4, fy + 6.5, z) * CFrame.Angles(0, 0, math.rad(90)), 1.2, 0.3, M.Metal, H.cream)
 	end
 	L.cyl(works, "SteamMain", CFrame.new(-218, fy + 19.6, 88) * CFrame.Angles(math.rad(90), 0, 0), 1.1, 44, M.Metal, H.iron)
-	-- packing area: stacked cartons and tin pallets
+
 	L.crates(works, CFrame.new(-190, fy, 112) * CFrame.Angles(0, 0.2, 0), 9)
 	L.crates(works, CFrame.new(-204, fy, 114), 5, 2.6)
 	for _, p in { { -188, 68 }, { -188, 76 }, { -156, 64 }, { -156, 72 } } do
@@ -127,14 +123,14 @@ do -- interior, floor Y=4.4
 		L.box(works, "TinStack", CFrame.new(p[1], fy + 2.4, p[2]), Vector3.new(4.4, 3.6, 4.4), M.Metal, H.brass)
 		L.box(works, "TinStackBand", CFrame.new(p[1], fy + 2.4, p[2]), Vector3.new(4.5, 1, 4.5), M.Fabric, H.oxblood)
 	end
-	-- overhead: roof trusses and lamps
+
 	for _, x in { -210, -197, -184, -171, -158 } do
 		L.box(works, "Truss", CFrame.new(x, Q + 23, 90), Vector3.new(0.8, 1.2, 61), M.Metal, H.iron)
 	end
 	for _, p in { { -204, 72 }, { -204, 104 }, { -172, 72 }, { -184, 90 }, { -156, 88 } } do
 		L.hangLamp(works, V(p[1], Q + 22.4, p[2]), 7, nil, 34)
 	end
-	-- upper catwalk gallery along the west wall & boiler gauges/piping
+
 	L.box(works, "CatwalkDeck", CFrame.new(-218, fy + 12.2, 88), Vector3.new(6.5, 0.5, 48), M.Metal, H.iron)
 	L.railing(works, V(-215, fy + 12.45, 64), V(-215, fy + 12.45, 112), "iron", 3.2)
 	L.synty(works, "Prop_Ladder_01", CFrame.lookAt(V(-214.2, fy, 66), V(-190, fy, 66)), { scale = 0.78 })
@@ -142,7 +138,7 @@ do -- interior, floor Y=4.4
 		L.fitMesh(works, "Prop_Tech_Pipe_01", CFrame.new(-217, fy, pz), Vector3.new(2.6, 2.6, 6.4), "RetortPipe")
 		L.fitMesh(works, "Prop_Tech_Cog_01", CFrame.lookAt(V(-210.4, fy + 4.4, pz), V(-190, fy + 4.4, pz)), Vector3.new(2.2, 2.2, 0.5), "ValveWheel")
 	end
-	-- generator room in the south-east corner: x[-166,-147], z[104,121]
+
 	L.wall(works, V(-166, fy, 104), V(-147.2, fy, 104), { height = 12, thickness = 0.8, mat = M.Brick, color = C.brickDark, noCornice = true, openings = { { at = 5, w = 5, h = 8 }, { at = 13, w = 6, h = 3.5, sill = 4, glass = true } } }).Name = "GeneratorRoomN"
 	L.wall(works, V(-166, fy, 104), V(-166, fy, 120.8), { height = 12, thickness = 0.8, mat = M.Brick, color = C.brickDark, noCornice = true }).Name = "GeneratorRoomW"
 	L.box(works, "GeneratorRoomRoof", CFrame.new(-156.4, fy + 12.3, 112.4), Vector3.new(20, 0.6, 17.6), M.WoodPlanks, C.woodDark)
@@ -164,12 +160,25 @@ do -- interior, floor Y=4.4
 	L.tag(sw, "PowerSwitch", { ZoneId = ZONE })
 	local swLabel = L.box(sw, "Label", CFrame.lookAt(V(-156, fy + 8.6, 120.3), V(-156, fy + 8.6, 100)), Vector3.new(6, 1.4, 0.2), M.Metal, H.cream)
 	L.label(swLabel, Enum.NormalId.Front, "MAIN DYNAMO", H.tar, Enum.Font.Antique)
-	L.stickyNote(nodes, CFrame.lookAt(V(-160, fy + 6, 59.9), V(-160, fy + 6, 80)) * CFrame.Angles(math.rad(90), 0, 0), "CodeClue", 2, ZONE).Name = "CodeClue_ShiftBoard"
-	L.box(works, "ShiftBoard", CFrame.lookAt(V(-160, fy + 6, 59.75), V(-160, fy + 6, 80)), Vector3.new(7, 4.6, 0.2), M.WoodPlanks, C.woodDark)
+	do
+		local stand = L.model(works, "ShiftBoardStand")
+		local face = CFrame.lookAt(V(-180, fy + 4.6, 80), V(-180, fy + 4.6, 58))
+		stand.PrimaryPart = L.box(stand, "ShiftBoard", face, Vector3.new(5.6, 3.8, 0.3), M.WoodPlanks, C.woodDark)
+		for _, s in { -2.5, 2.5 } do
+			L.box(stand, "BoardPost", face * CFrame.new(s, -1.2, 0.3), Vector3.new(0.35, 6.8, 0.35), M.WoodPlanks, C.wood)
+			L.box(stand, "BoardFoot", face * CFrame.new(s, -4.45, 0.3), Vector3.new(0.5, 0.3, 2.2), M.Metal, H.iron)
+		end
+		local title = L.box(stand, "BoardTitle", face * CFrame.new(0, 2.35, 0), Vector3.new(5.6, 0.9, 0.35), M.Metal, H.cream)
+		L.label(title, Enum.NormalId.Front, "SHIFT BOARD", H.tar, Enum.Font.Antique)
+		for i, spot in { { -1.7, 0.8 }, { 1.4, 0.7 }, { -1.2, -0.9 }, { 1.8, -0.8 } } do
+			L.box(stand, "Notice" .. i, face * CFrame.new(spot[1], spot[2], -0.19) * CFrame.Angles(0, 0, math.rad((i * 37) % 11 - 5)), Vector3.new(1.1, 1.3, 0.05), M.Fabric, H.cream, { CanCollide = false })
+		end
+		L.stickyNote(nodes, face * CFrame.new(0.1, -0.1, -0.22) * CFrame.Angles(math.rad(90), 0, 0), "CodeClue", 2, ZONE).Name = "CodeClue_ShiftBoard"
+	end
 	L.node(nodes, "LampFuse_1", CFrame.new(-172, fy + 3.4, 99), Vector3.new(0.8, 1.6, 0.8), M.Neon, H.storm, "LampFuse", { Index = 1, ZoneId = ZONE })
 	L.node(nodes, "MysteryBoxSpot_Cannery", CFrame.new(-184, fy + 1.3, 119), Vector3.new(6, 2.6, 3), M.WoodPlanks, C.woodDark, "MysteryBoxSpot", { ZoneId = ZONE })
 	L.wallBuy(nodes, CFrame.lookAt(V(-166, fy + 6, 59.8), V(-166, fy + 6, 80)), "Shotgun", 1500, ZONE)
-	-- foreman's office corner & worker lockers by the east door
+
 	L.box(works, "ForemanDesk", CFrame.new(-151, fy + 1.5, 98), Vector3.new(4, 3, 7), M.WoodPlanks, C.wood)
 	L.fitMesh(works, "Prop_ShopInterior_Chair_01", CFrame.lookAt(V(-154, fy, 98), V(-150, fy, 98)), Vector3.new(1.8, 3.4, 2), "ForemanChair")
 	local sl = L.fitMesh(works, "Item_BookPile_01", CFrame.new(-151, fy + 3.0, 100.2), Vector3.new(1.3, 0.7, 1.2), "ShiftLedger")
@@ -201,7 +210,6 @@ do -- interior, floor Y=4.4
 	end
 end
 
--- ===== Yard z[30,58]: smokestack, oil tanks, stores =====
 local stack = L.cyl(Z, "Smokestack", CFrame.new(-222, Q + 27, 38), 8, 54, M.Brick, C.brickRed)
 L.cyl(Z, "SmokestackBase", CFrame.new(-222, Q + 3, 38), 11, 6, M.Brick, C.brickDark)
 L.cyl(Z, "SmokestackCrown", CFrame.new(-222, Q + 53, 38), 9, 3, M.Brick, C.brickDark)
@@ -230,7 +238,6 @@ L.lantern(props, V(-226, Q, 124))
 L.lantern(props, V(-150, Q, 126))
 L.perk(nodes, CFrame.lookAt(V(-170, Q, 56.2), V(-170, Q, 30)), "RapidFire", 2000, Color3.fromRGB(220, 150, 50), ZONE)
 
--- wharf aprons: fish boxes, hose reels, a steam derrick on the east rails
 L.crates(props, CFrame.new(-206, Q, 123) * CFrame.Angles(0, 0.1, 0), 5, 2.4)
 L.pots(props, CFrame.new(-170, Q, 126), 6)
 L.netPile(props, V(-226, Q, 100))
@@ -251,7 +258,6 @@ L.boat(props, { name = "Trawler_Cormorant", color = H.tar, length = 50, beam = 1
 L.rope(props, V(-200, Q + 1.8, 127), V(-204, 3.6, 133), 1, 0.25)
 L.rope(props, V(-168, Q + 1.8, 127), V(-166, 3.6, 133), 1, 0.25)
 
--- ===== Stair yard x[-130,-118], z[6,30] and the Cliff Stairs up to Beacon Head =====
 L.stairs(street, "CliffStairs", V(-130, Q, 25), V(-200, HEAD, 25), 10, M.Slate, H.stoneDark)
 L.sealedBarrier(Z, "Sealed_Cannery_to_BeaconHead", L.frameAlong(V(-198.8, HEAD, 25), V(0, 0, 1)), 13, "CLIFF SEALED")
 L.sealedBarrier(Z, "Sealed_CliffStairs_Bottom", L.frameAlong(V(-131, Q, 25), V(0, 0, 1)), 12, "CLIFF SEALED")
@@ -259,13 +265,12 @@ L.fingerPost(props, V(-127, Q, 33), V(-200, Q, 25), "CLIFF STAIRS")
 L.wallLamp(props, CFrame.lookAt(V(-130.2, Q + 12, 12), V(-110, Q + 12, 12)))
 L.crates(props, CFrame.new(-124, Q, 10), 4)
 L.barrels(props, CFrame.new(-122, Q, 20), 2)
--- iron handrail posts with lamps up the stairs
+
 for i = 1, 3 do
 	local t = i / 4
 	L.lantern(props, V(-130 - 70 * t, Q + 30 * t, 30.4), false, 9)
 end
 
--- ===== Spawns =====
 L.seaSpawn(spawns, "SeaSpawn_Wharf_S", V(-192, Q, 125.5), ZONE)
 L.seaSpawn(spawns, "SeaSpawn_Wharf_W", V(-226, Q, 86), ZONE)
 L.seaSpawn(spawns, "SeaSpawn_Wharf_E", V(-136, Q, 88), ZONE)

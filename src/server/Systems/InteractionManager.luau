@@ -1,7 +1,5 @@
 --!strict
--- Binds all Port Saltmarrow world interactables via CollectionService:
--- BuyableDoor, WallBuy, MysteryBoxSpot, PerkMachine, UpgradeStation, PowerSwitch, AmmoCache,
--- LootChest, and LoreNote. Server validates living player, power state, and credits on trigger.
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,11 +10,13 @@ local Tags = require(Shared.Tags)
 local Economy = require(Shared.Config.Economy)
 local Perks = require(Shared.Config.Perks)
 local Weapons = require(Shared.Config.Weapons)
+local Missions = require(Shared.Config.Missions)
 local MapService = require(script.Parent.MapService)
 local EconomyManager = require(script.Parent.EconomyManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
 local WaveManager = require(script.Parent.WaveManager)
 local WeaponSystem = require(script.Parent.WeaponSystem)
+local MissionManager = require(script.Parent.MissionManager)
 
 local InteractionManager = {}
 
@@ -71,6 +71,14 @@ local function activePlayerCount(leaving: Player?): number
 	return math.max(1, count)
 end
 
+local function missingFuse(toZone: string?): number?
+	local index = if toZone then Missions.GateFuses[toZone] else nil
+	if index and not MissionManager.hasFuse(index) then
+		return index
+	end
+	return nil
+end
+
 local function computeDoorActionText(entry: DoorEntry, pc: number): string
 	if not WaveManager.isZoneWaveCleared(entry.fromZone) then
 		return "Locked: clear a wave here first"
@@ -86,6 +94,8 @@ local function computeDoorActionText(entry: DoorEntry, pc: number): string
 		return "Locked (Turn On Main Dynamo in Cannery)"
 	elseif missingKey then
 		return `Locked (Need {keyDisplayName(entry.requiredKey)})`
+	elseif missingFuse(entry.toZone) then
+		return `Locked (Take lighthouse fuse {missingFuse(entry.toZone)} first)`
 	elseif entry.baseCost > 0 then
 		local needed = Economy.teamCost(entry.baseCost, pc)
 		return "Unlock Gate ($" .. tostring(needed) .. " Team)"
@@ -303,6 +313,11 @@ local function setupDoor(inst: Instance)
 			Net.fire(player, "Notify", buildLockHint(missingPower, missingKey, requiredKey), "Error")
 			return
 		end
+		local fuse = missingFuse(toZone)
+		if fuse then
+			Net.fire(player, "Notify", `Take lighthouse fuse {fuse} before you move on. Follow the yellow path.`, "Error")
+			return
+		end
 
 		local needed = if cost > 0 then Economy.teamCost(cost, activePlayerCount(nil)) else 0
 		if needed > 0 and not EconomyManager.trySpendPooled(player, needed, "Door") then
@@ -354,6 +369,7 @@ local function setupWallBuy(inst: Instance)
 				return
 			end
 			WeaponSystem.giveWeapon(player, weaponId, false)
+			Net.fire(player, "PlayCue", "BuyWeapon")
 			Net.fire(player, "Notify", `Purchased {stats.DisplayName}`, "Info")
 		else
 			if WeaponSystem.isWeaponFull(player, weaponId) then
@@ -368,6 +384,7 @@ local function setupWallBuy(inst: Instance)
 				return
 			end
 			WeaponSystem.refillWeapon(player, weaponId)
+			Net.fire(player, "PlayCue", "BuyAmmo")
 			Net.fire(player, "Notify", `Refilled {stats.DisplayName} (-${ammoCost})`, "Info")
 		end
 	end)
@@ -423,6 +440,7 @@ local function setupMysteryBox(inst: Instance)
 		inst:SetAttribute("Busy", true)
 		local chosenId = rollBoxWeapon(player)
 		WeaponSystem.giveWeapon(player, chosenId, false)
+		Net.fire(player, "PlayCue", "MysteryBox")
 		Net.fire(player, "Notify", `Salvage Chest: {Weapons[chosenId].DisplayName}!`, "Info")
 		task.delay(0.5, function()
 			if inst.Parent then
@@ -474,6 +492,7 @@ local function setupPerkMachine(inst: Instance)
 		player:SetAttribute(attr, true)
 		PlayerStateManager.refreshStats(player)
 		WeaponSystem.sendState(player)
+		Net.fire(player, "PlayCue", "BuyPerk")
 		Net.fire(player, "Notify", `{perkInfo.DisplayName} active!`, "Info")
 	end)
 end
@@ -509,6 +528,7 @@ local function setupUpgradeStation(inst: Instance)
 		end
 		if WeaponSystem.upgradeCurrent(player) then
 			local upgradedName = Weapons[weaponId].Upgrade.DisplayName
+			Net.fire(player, "PlayCue", "Upgrade")
 			Net.fire(player, "Notify", `Weapon tempered into {upgradedName}!`, "Info")
 		end
 	end)
@@ -588,6 +608,7 @@ local function setupAmmoCache(inst: Instance)
 			return
 		end
 		WeaponSystem.refillWeapon(player, weaponId)
+		Net.fire(player, "PlayCue", "BuyAmmo")
 		Net.fire(player, "Notify", `Refilled {Weapons[weaponId].DisplayName} (-${cost})`, "Info")
 	end)
 end
@@ -615,6 +636,7 @@ local function setupLootChest(inst: Instance)
 		if weaponId then
 			WeaponSystem.refillWeapon(player, weaponId)
 		end
+		Net.fire(player, "PlayCue", "Chest")
 		Net.fire(player, "Notify", "Found +750 Credits & spare ammo in the chest!", "Info")
 	end)
 end
@@ -637,7 +659,14 @@ local function setupLoreNote(inst: Instance)
 	end)
 end
 
--- Helper for DevCommands "unlock" to clear all barriers physically as well as logically.
+function InteractionManager.openDoorsBetween(zones: { [string]: boolean })
+	for _, entry in doorEntries do
+		if entry.fromZone and entry.toZone and zones[entry.fromZone] and zones[entry.toZone] then
+			hideDoor(entry.inst, entry.prompt)
+		end
+	end
+end
+
 function InteractionManager.openAllDoors()
 	for _, inst in CollectionService:GetTagged(Tags.Door) do
 		if inst:IsDescendantOf(workspace) then
@@ -744,6 +773,9 @@ function InteractionManager.init()
 		refreshDoorPrompts(nil)
 	end)
 	WaveManager.RemainingChanged:Connect(function()
+		refreshDoorPrompts(nil)
+	end)
+	MissionManager.FuseTaken:Connect(function()
 		refreshDoorPrompts(nil)
 	end)
 	WaveManager.MatchReset:Connect(onMatchReset)

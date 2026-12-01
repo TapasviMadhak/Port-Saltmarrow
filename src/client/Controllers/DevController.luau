@@ -1,6 +1,4 @@
--- Studio-only dev console: F8 toggles a command box that sends lines to the server's DevCommands
--- system (which re-checks IsStudio itself). Replies arrive as "Dev" Notify messages and are shown
--- under the box. Does nothing in live games.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,6 +8,16 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
+local STAGE_BUTTONS = {
+	{ key = "1", label = "Stage 1" },
+	{ key = "2", label = "Stage 2" },
+	{ key = "3", label = "Stage 3" },
+	{ key = "4", label = "Stage 4" },
+	{ key = "5", label = "Stage 5" },
+	{ key = "6", label = "Stage 6" },
+	{ key = "boat", label = "Boat" },
+}
+
 local DevController = {}
 
 function DevController.init()
@@ -18,7 +26,6 @@ function DevController.init()
 	end
 	local player = Players.LocalPlayer
 
-	-- Forward client warnings/errors (and "[Client]" prints) to the server's StudioBridge.
 	local sending = false
 	game:GetService("LogService").MessageOut:Connect(function(message, messageType)
 		if sending then
@@ -68,6 +75,81 @@ function DevController.init()
 	log.Text = ""
 	log.Parent = gui
 
+	local stageRow = Instance.new("Frame")
+	stageRow.Size = UDim2.new(0, 520, 0, 30)
+	stageRow.Position = UDim2.new(0.5, -260, 0, 24)
+	stageRow.BackgroundTransparency = 1
+	stageRow.Parent = gui
+
+	local stageLayout = Instance.new("UIListLayout")
+	stageLayout.FillDirection = Enum.FillDirection.Horizontal
+	stageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	stageLayout.Padding = UDim.new(0, 4)
+	stageLayout.Parent = stageRow
+
+	for index, choice in STAGE_BUTTONS do
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.new(0, 71, 1, 0)
+		button.LayoutOrder = index
+		button.BackgroundColor3 = Color3.fromRGB(30, 60, 45)
+		button.TextColor3 = Color3.fromRGB(190, 255, 210)
+		button.Font = Enum.Font.Code
+		button.TextSize = 14
+		button.Text = choice.label
+		button.Modal = true
+		button.Parent = stageRow
+		button.Activated:Connect(function()
+			Net.send("DevCommand", `stage {choice.key}`)
+		end)
+	end
+
+	local SoundBank = require(script.Parent.SoundBank)
+
+	local soundToggle = Instance.new("TextButton")
+	soundToggle.Size = UDim2.new(0, 130, 0, 26)
+	soundToggle.Position = UDim2.new(0.5, -260, 0, 124)
+	soundToggle.BackgroundColor3 = Color3.fromRGB(60, 45, 25)
+	soundToggle.TextColor3 = Color3.fromRGB(255, 225, 170)
+	soundToggle.Font = Enum.Font.Code
+	soundToggle.TextSize = 14
+	soundToggle.Text = "Soundboard"
+	soundToggle.Parent = gui
+
+	local board = Instance.new("ScrollingFrame")
+	board.Size = UDim2.new(0, 520, 0, 260)
+	board.Position = UDim2.new(0.5, -260, 0, 154)
+	board.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+	board.BackgroundTransparency = 0.1
+	board.CanvasSize = UDim2.new()
+	board.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	board.ScrollBarThickness = 8
+	board.Visible = false
+	board.Parent = gui
+
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.new(0, 124, 0, 24)
+	grid.CellPadding = UDim2.new(0, 4, 0, 4)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = board
+
+	for index, name in SoundBank.names() do
+		local button = Instance.new("TextButton")
+		button.LayoutOrder = index
+		button.BackgroundColor3 = Color3.fromRGB(38, 44, 56)
+		button.TextColor3 = Color3.fromRGB(225, 232, 245)
+		button.Font = Enum.Font.Code
+		button.TextSize = 12
+		button.Text = name
+		button.Parent = board
+		button.Activated:Connect(function()
+			SoundBank.play(name)
+		end)
+	end
+
+	soundToggle.Activated:Connect(function()
+		board.Visible = not board.Visible
+	end)
+
 	box.FocusLost:Connect(function(enterPressed)
 		if enterPressed and box.Text ~= "" then
 			Net.send("DevCommand", box.Text)
@@ -80,8 +162,6 @@ function DevController.init()
 		end
 	end)
 
-	-- Aim bot (DevCommands "bot"): after the camera updates, look at the nearest visible zombie head
-	-- and fire through the normal client path, so the full FireWeapon validation is exercised.
 	local CollectionService = game:GetService("CollectionService")
 	local RunService = game:GetService("RunService")
 	local WeaponController = require(script.Parent.WeaponController)

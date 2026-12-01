@@ -1,4 +1,4 @@
--- Tiny synchronous-dispatch signal used for cross-system events (e.g. MapService.ZoneUnlocked).
+
 local Signal = {}
 Signal.__index = Signal
 

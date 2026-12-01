@@ -1,7 +1,4 @@
--- Infinite round loop: intermission -> spawn the round's zombies from active spawn points -> round
--- cleared when every zombie of the round is dead -> survival bonus -> next round.
--- Every 5th round is special (Waves.specialType): a hellhound round, or a normal round plus a Brute.
--- If every player is down, the match ends (MatchEnded) and resets after a short delay.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,25 +10,28 @@ local Types = require(Shared.Types)
 local Perks = require(Shared.Config.Perks)
 local Waves = require(Shared.Config.Waves)
 local Economy = require(Shared.Config.Economy)
+local Zombies = require(Shared.Config.Zombies)
 local GameState = require(script.Parent.GameState)
 local MapService = require(script.Parent.MapService)
 local EconomyManager = require(script.Parent.EconomyManager)
 local LobbyManager = require(script.Parent.LobbyManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
 local ZombieAI = require(script.Parent.ZombieAI)
+local SpawnPicker = require(script.Parent.SpawnPicker)
 local BarricadeManager = require(script.Parent.BarricadeManager)
 
 local RESET_DELAY = 10
+local RESTART = "Restart"
 
 local WaveManager = {}
 
-WaveManager.RoundStarted = Signal.new() -- (round)
-WaveManager.RoundEnded = Signal.new() -- (round)
-WaveManager.ZoneWaveCleared = Signal.new() -- (round)
-WaveManager.RemainingChanged = Signal.new() -- (remaining)
-WaveManager.SpecialRoundCleared = Signal.new() -- (round, lastKillPosition) DropManager gives Max Ammo here
-WaveManager.MatchEnded = Signal.new() -- (roundsSurvived)
-WaveManager.MatchReset = Signal.new() -- () every system restores its starting state
+WaveManager.RoundStarted = Signal.new()
+WaveManager.RoundEnded = Signal.new()
+WaveManager.ZoneWaveCleared = Signal.new()
+WaveManager.RemainingChanged = Signal.new()
+WaveManager.SpecialRoundCleared = Signal.new()
+WaveManager.MatchEnded = Signal.new()
+WaveManager.MatchReset = Signal.new()
 
 local round = 0
 local paused = false
@@ -42,7 +42,9 @@ local aliveCount = 0
 local lastKillPosition: Vector3? = nil
 local lastActionClock = 0
 local zoneWaveCleared: { [string]: boolean } = {}
-local clearedNewZone = false -- the last round cleared some zone for the first time
+local clearedNewZone = false
+local waveZones: { [string]: boolean } = {}
+local waveSize = 0
 
 local function getCurrentStageZone(): string
 	if not MapService.isZoneUnlocked("2") then
@@ -94,11 +96,23 @@ function WaveManager.isZoneWaveCleared(zone: string?): boolean
 	return zone == nil or zoneWaveCleared[zone] == true
 end
 
-function WaveManager.markAllZoneWavesCleared()
-	for _, z in { "1", "2", "3", "4", "5", "6" } do
+function WaveManager.markZoneWavesCleared(zones: { string })
+	for _, z in zones do
 		zoneWaveCleared[z] = true
 	end
 	publishZoneWaveState()
+end
+
+function WaveManager.markAllZoneWavesCleared()
+	WaveManager.markZoneWavesCleared({ "1", "2", "3", "4", "5", "6" })
+end
+
+function WaveManager.waveCountsFor(zone: string): boolean
+	return waveZones[zone] == true
+end
+
+function WaveManager.restart()
+	forcedEndPhase = RESTART
 end
 
 local function forget(model: Model): boolean
@@ -110,38 +124,8 @@ local function forget(model: Model): boolean
 	return false
 end
 
--- Prefer spawn points close to living players so zombies arrive quickly.
-local function pickSpawnPoint(): BasePart?
-	local points = MapService.getActive(Tags.SpawnPoint)
-	if #points == 0 then
-		return nil
-	end
-	local targets = PlayerStateManager.getTargetablePlayers()
-	local scored = {}
-	for _, point in points do
-		if point:IsA("BasePart") then
-			local nearest = math.huge
-			for _, player in targets do
-				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				if root then
-					nearest = math.min(nearest, (root.Position - point.Position).Magnitude)
-				end
-			end
-			table.insert(scored, { point = point, distance = nearest })
-		end
-	end
-	table.sort(scored, function(a, b)
-		return a.distance < b.distance
-	end)
-	local pool = math.min(#scored, 4)
-	if pool == 0 then
-		return nil
-	end
-	return scored[math.random(1, pool)].point
-end
-
 local function spawnWaveZombie(typeName: string): boolean
-	local point = pickSpawnPoint()
+	local point = SpawnPicker.nearPlayers()
 	if not point then
 		return false
 	end
@@ -154,7 +138,6 @@ local function spawnWaveZombie(typeName: string): boolean
 	return true
 end
 
--- Testing hook (DevCommands): the next round to start will be `n`.
 function WaveManager.setNextRound(n: number)
 	round = math.max(0, math.floor(n) - 1)
 end
@@ -163,12 +146,10 @@ function WaveManager.getRound(): number
 	return round
 end
 
--- Pauses new spawns (zombies already alive keep fighting) and pauses intermission progression. Used by Exfil.
 function WaveManager.setPaused(value: boolean)
 	paused = value
 end
 
--- Ends the current match cleanly as "Victory" or "GameOver" (used by EscapeManager).
 function WaveManager.endMatch(phase: string)
 	if forcedEndPhase then
 		return
@@ -187,7 +168,6 @@ local function waitInterruptible(seconds: number, holdWhilePaused: boolean): boo
 	return not forcedEndPhase and not PlayerStateManager.allDown()
 end
 
--- Returns false if the team wiped or the match ended externally during the round.
 local function runRound(): boolean
 	round += 1
 	local special = Waves.specialType(round)
@@ -196,15 +176,20 @@ local function runRound(): boolean
 	if special == "Hellhound" then
 		toSpawn = math.max(4, math.floor(toSpawn * 0.5))
 	end
-	local bruteAt = if special == "Brute" then math.max(1, math.floor(toSpawn / 2)) else -1
+	local bruteAt = -1
+	if special == "Brute" then
+		bruteAt = math.max(1, math.floor(toSpawn / 2))
+		toSpawn += 1
+	end
 	local spawned = 0
+	waveSize = toSpawn
+	table.clear(waveZones)
 	lastKillPosition = nil
 	lastActionClock = os.clock()
 	local enraged = false
-	local openAtStart: { string } = {}
 	for _, z in { "1", "2", "3", "4", "5", "6" } do
 		if MapService.isZoneUnlocked(z) then
-			table.insert(openAtStart, z)
+			waveZones[z] = true
 		end
 	end
 
@@ -220,19 +205,17 @@ local function runRound(): boolean
 		if forcedEndPhase or PlayerStateManager.allDown() then
 			return false
 		end
-		if not paused and toSpawn == 0 and aliveCount > 0 and aliveCount <= 3 and not enraged and os.clock() - lastActionClock >= 15 then
+		if not paused and toSpawn == 0 and aliveCount > 0 and aliveCount <= 3 and not enraged and os.clock() - lastActionClock >= Waves.StragglerEnrageDelay then
 			enraged = true
-			ZombieAI.enrageRemaining(19.5)
+			ZombieAI.enrageRemaining(Waves.StragglerEnrageSpeed)
+			Net.fireAll("PlayCue", "Enraged")
 			Net.fireAll("Notify", "Remaining hostiles enraged — finish the wave!", "Info")
 		end
-		if not paused and toSpawn > 0 and aliveCount < Waves.MaxAlive then
-			if spawnWaveZombie(typeName) then
+		if not paused and toSpawn > 0 and aliveCount < Zombies.MaxAlive then
+			if spawnWaveZombie(if spawned + 1 == bruteAt then "Brute" else typeName) then
 				toSpawn -= 1
 				spawned += 1
 				lastActionClock = os.clock()
-				if spawned == bruteAt then
-					spawnWaveZombie("Brute")
-				end
 				publish()
 				task.wait(Waves.spawnInterval(round, #Players:GetPlayers()) * (if typeName == "Hellhound" then 1.5 else 1))
 			else
@@ -244,7 +227,7 @@ local function runRound(): boolean
 	end
 
 	clearedNewZone = false
-	for _, z in openAtStart do
+	for z in waveZones do
 		if not zoneWaveCleared[z] then
 			clearedNewZone = true
 		end
@@ -320,16 +303,21 @@ function WaveManager.init()
 	end)
 	ZombieAI.Despawned:Connect(function(model)
 		if forget(model) then
-			toSpawn += 1 -- stuck zombie: respawn it somewhere else
+			toSpawn += 1
 			publish()
 		end
 	end)
-	MapService.ZoneUnlocked:Connect(publishZoneWaveState)
+	MapService.ZoneUnlocked:Connect(function(zone)
+		if GameState.get("Phase") == "Round" and toSpawn + aliveCount >= waveSize * Waves.MidWaveCreditFraction then
+			waveZones[zone] = true
+		end
+		publishZoneWaveState()
+	end)
 end
 
 function WaveManager.start()
 	while true do
-		LobbyManager.waitForStart() -- the crew gathers on Gull Rock and the leader sails
+		LobbyManager.waitForStart()
 		GameState.set("Phase", "Intermission")
 		GameState.set("NextWaveAt", workspace:GetServerTimeNow() + Waves.FirstIntermission)
 		waitInterruptible(Waves.FirstIntermission, true)
@@ -362,10 +350,12 @@ function WaveManager.start()
 			end
 		end
 
-		GameState.set("Phase", forcedEndPhase or "GameOver")
-		WaveManager.MatchEnded:Fire(round)
-		Net.fireAll("GameOver", buildGameOverSummary())
-		task.wait(RESET_DELAY)
+		if forcedEndPhase ~= RESTART then
+			GameState.set("Phase", forcedEndPhase or "GameOver")
+			WaveManager.MatchEnded:Fire(round)
+			Net.fireAll("GameOver", buildGameOverSummary())
+			task.wait(RESET_DELAY)
+		end
 		resetMatch()
 	end
 end

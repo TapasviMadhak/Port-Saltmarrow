@@ -1,6 +1,4 @@
--- Player health, regeneration, movement speed, downed/revive/bleed-out state, and targetability rules.
--- Perk effects are read from player attributes "Perk_<PerkId>" (set by the perk machines).
-local PhysicsService = game:GetService("PhysicsService")
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -14,13 +12,14 @@ local PlayerConfig = require(Shared.Config.PlayerConfig)
 local Perks = require(Shared.Config.Perks)
 local EconomyManager = require(script.Parent.EconomyManager)
 local LobbyManager = require(script.Parent.LobbyManager)
+local MapService = require(script.Parent.MapService)
 local UiTheme = require(Shared.UiTheme)
 
 local PlayerStateManager = {}
 
-PlayerStateManager.Damaged = Signal.new() -- (player, amount)
-PlayerStateManager.Downed = Signal.new() -- (player)
-PlayerStateManager.Revived = Signal.new() -- (player, reviver: Player?)
+PlayerStateManager.Damaged = Signal.new()
+PlayerStateManager.Downed = Signal.new()
+PlayerStateManager.Revived = Signal.new()
 
 local lastDamage: { [Player]: number } = {}
 local graceUntil: { [Player]: number } = {}
@@ -28,6 +27,14 @@ local sprinting: { [Player]: boolean } = {}
 local revivePrompts: { [Player]: ProximityPrompt } = {}
 local savedJump: { [Player]: { jumpPower: number, jumpHeight: number } } = {}
 local bleedToken: { [Player]: number } = {}
+local lastSlide: { [Player]: number } = {}
+local slideToken: { [Player]: number } = {}
+local safeSpots: { [Player]: { Vector3 } } = {}
+
+local WATER_LEVEL = 1.2
+local SAFE_MIN_HEIGHT = 2.5
+local SAFE_HISTORY = 6
+local DEFAULT_RESCUE = Vector3.new(150, 7.5, 130)
 
 local function hasPerk(player: Player, id: string): boolean
 	return player:GetAttribute("Perk_" .. id) == true
@@ -40,19 +47,13 @@ local function stripPerks(player: Player)
 	end
 end
 
--- Downed players lie face-down and crawl: the root joint tips the body
--- forward about the root part and lowers it onto the ground; the
--- body parts stop colliding (so they don't lever the character up), and the camera drops to floor level.
-local PRONE = CFrame.new(0, -2.4, 0) * CFrame.Angles(math.rad(-82), 0, 0) -- in root-part space
-local function setProne(player: Player, prone: boolean)
-	local character = player.Character
-	if not character then
-		return
-	end
+local PRONE = CFrame.new(0, -2.4, 0) * CFrame.Angles(math.rad(-82), 0, 0)
+local SLIDING = CFrame.new(0, -1.7, 0) * CFrame.Angles(math.rad(38), 0, 0)
+
+local function poseRoot(character: Model, offset: CFrame?)
 	local hrp = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	-- R15: the Humanoid rebuilds joints from rig attachments (a direct C0 edit gets overwritten), so move
-	-- the root's RootRigAttachment and rebuild. R6 has no rig attachments: edit RootJoint.C0 instead.
+
 	local rootAttachment = hrp and hrp:FindFirstChild("RootRigAttachment")
 	local joint = hrp and hrp:FindFirstChild("RootJoint")
 	if rootAttachment and rootAttachment:IsA("Attachment") and humanoid then
@@ -61,7 +62,7 @@ local function setProne(player: Player, prone: boolean)
 			standing = rootAttachment.CFrame
 			rootAttachment:SetAttribute("StandCFrame", standing)
 		end
-		rootAttachment.CFrame = if prone then PRONE * (standing :: CFrame) else standing :: CFrame
+		rootAttachment.CFrame = if offset then offset * (standing :: CFrame) else standing :: CFrame
 		humanoid:BuildRigFromAttachments()
 	elseif joint and joint:IsA("Motor6D") then
 		local standing = joint:GetAttribute("StandC0")
@@ -69,11 +70,21 @@ local function setProne(player: Player, prone: boolean)
 			standing = joint.C0
 			joint:SetAttribute("StandC0", standing)
 		end
-		joint.C0 = if prone then PRONE * (standing :: CFrame) else standing :: CFrame
+		joint.C0 = if offset then offset * (standing :: CFrame) else standing :: CFrame
 	end
+end
+
+local function setProne(player: Player, prone: boolean)
+	local character = player.Character
+	if not character then
+		return
+	end
+	slideToken[player] = (slideToken[player] or 0) + 1
+	poseRoot(character, if prone then PRONE else nil)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	for _, d in character:GetDescendants() do
 		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
-			d.CollisionGroup = if prone then "Downed" else "Default"
+			d.CollisionGroup = if prone then MapService.Groups.Downed else MapService.Groups.Players
 		end
 	end
 	if humanoid then
@@ -81,7 +92,6 @@ local function setProne(player: Player, prone: boolean)
 	end
 end
 
--- A marker teammates can see from across the map, so they know who needs picking up.
 local function addDownedMarker(player: Player, root: BasePart)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "DownedMarker"
@@ -131,7 +141,6 @@ function PlayerStateManager.isDowned(player: Player): boolean
 	return player:GetAttribute("Downed") == true
 end
 
--- Zombies chase and hurt only players that are alive and not downed.
 function PlayerStateManager.isTargetable(player: Player): boolean
 	return PlayerStateManager.isAlive(player) and not PlayerStateManager.isDowned(player)
 end
@@ -150,7 +159,6 @@ function PlayerStateManager.getTargetablePlayers(): { Player }
 	return result
 end
 
--- True when at least one player is in the server and none can fight or self-revive.
 function PlayerStateManager.allDown(): boolean
 	local players = Players:GetPlayers()
 	if #players == 0 then
@@ -178,7 +186,6 @@ local function applyMovement(player: Player)
 	humanoid.WalkSpeed = base + bonus
 end
 
--- Re-applies max health and speed (call after perks or downed state change).
 function PlayerStateManager.refreshStats(player: Player)
 	local humanoid = PlayerStateManager.getHumanoid(player)
 	if not humanoid then
@@ -223,6 +230,7 @@ function PlayerStateManager.revive(player: Player, reviver: Player?): boolean
 	if reviver and reviver ~= player then
 		reviver:SetAttribute("Revives", ((reviver:GetAttribute("Revives") :: number?) or 0) + 1)
 		EconomyManager.add(reviver, Economy.ReviveReward, "Revive", true)
+		Net.fire(reviver, "PlayCue", "ReviveGiven")
 		Net.fireAll("Notify", `{reviver.DisplayName} revived {player.DisplayName}!`, "Info")
 	else
 		Net.fire(player, "Notify", "Back on your feet!", "Info")
@@ -303,7 +311,7 @@ function PlayerStateManager.damage(player: Player, amount: number)
 	if not PlayerStateManager.isTargetable(player) or os.clock() < (graceUntil[player] or 0) then
 		return
 	end
-	if player:GetAttribute("DevGod") == true then -- set by DevCommands "god" (Studio only)
+	if player:GetAttribute("DevGod") == true then
 		return
 	end
 	if os.clock() - (lastDamage[player] or 0) < PlayerConfig.HitCooldown then
@@ -326,9 +334,80 @@ function PlayerStateManager.damage(player: Player, amount: number)
 	end
 end
 
+local function endSlidePose(player: Player)
+	local character = player.Character
+	if character and not PlayerStateManager.isDowned(player) then
+		poseRoot(character, nil)
+	end
+end
+
+local function onSlide(player: Player, active: any)
+	if typeof(active) ~= "boolean" or not PlayerStateManager.isTargetable(player) then
+		return
+	end
+	local character = player.Character
+	if not character then
+		return
+	end
+	if not active then
+		slideToken[player] = (slideToken[player] or 0) + 1
+		endSlidePose(player)
+		return
+	end
+	if os.clock() - (lastSlide[player] or 0) < PlayerConfig.Slide.Cooldown * 0.8 then
+		return
+	end
+	lastSlide[player] = os.clock()
+	local token = (slideToken[player] or 0) + 1
+	slideToken[player] = token
+	poseRoot(character, SLIDING)
+	task.delay(PlayerConfig.Slide.Duration, function()
+		if slideToken[player] == token then
+			endSlidePose(player)
+		end
+	end)
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+groundParams.RespectCanCollide = true
+
+local function rememberSafeSpot(player: Player, character: Model, root: BasePart)
+	local exclude: { Instance } = { character }
+	local zombies = workspace:FindFirstChild("Zombies")
+	if zombies then
+		table.insert(exclude, zombies)
+	end
+	groundParams.FilterDescendantsInstances = exclude
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -5, 0), groundParams)
+	if not hit or hit.Material == Enum.Material.Water or hit.Position.Y < SAFE_MIN_HEIGHT then
+		return
+	end
+	local history = safeSpots[player] or {}
+	safeSpots[player] = history
+	table.insert(history, root.Position)
+	if #history > SAFE_HISTORY then
+		table.remove(history, 1)
+	end
+end
+
+local function pullFromWater(player: Player, character: Model, root: BasePart)
+	root.AssemblyLinearVelocity = Vector3.zero
+	if LobbyManager.isLobby() then
+		LobbyManager.placeInLobby(player)
+	else
+		local history = safeSpots[player]
+		local spot = if history and history[1] then history[1] else DEFAULT_RESCUE
+		character:PivotTo(CFrame.new(spot + Vector3.new(0, 1.5, 0)) * root.CFrame.Rotation)
+	end
+	Net.fire(player, "PlayCue", "Splash")
+	Net.fire(player, "Notify", "Pulled out of the water.", "Info")
+end
+
 local function onCharacter(player: Player, character: Model)
+	safeSpots[player] = nil
 	graceUntil[player] = os.clock() + 2.5
-	-- Remove Roblox's default slow regen; this module regenerates CoD-style instead.
+
 	local defaultHealth = character:WaitForChild("Health", 2)
 	if defaultHealth and defaultHealth:IsA("Script") then
 		defaultHealth:Destroy()
@@ -339,7 +418,6 @@ local function onCharacter(player: Player, character: Model)
 	player:SetAttribute("Downed", false)
 	player:SetAttribute("BleedOutEndsAt", 0)
 	player:SetAttribute("SelfReviving", false)
-	sprinting[player] = false
 	graceUntil[player] = os.clock() + 2.5
 	PlayerStateManager.refreshStats(player)
 end
@@ -355,8 +433,6 @@ local function onPlayer(player: Player)
 end
 
 function PlayerStateManager.init()
-	PhysicsService:RegisterCollisionGroup("Downed")
-	PhysicsService:CollisionGroupSetCollidable("Downed", "Default", false)
 	StarterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
 	StarterPlayer.CharacterWalkSpeed = PlayerConfig.WalkSpeed
 
@@ -371,6 +447,9 @@ function PlayerStateManager.init()
 		savedJump[player] = nil
 		bleedToken[player] = nil
 		clearRevivePrompt(player)
+		lastSlide[player] = nil
+		slideToken[player] = nil
+		safeSpots[player] = nil
 	end)
 
 	Net.on("SetSprint", function(player, isSprinting)
@@ -380,6 +459,7 @@ function PlayerStateManager.init()
 		sprinting[player] = isSprinting
 		applyMovement(player)
 	end, { rate = 8, burst = 8 })
+	Net.on("Slide", onSlide, { rate = 6, burst = 6 })
 end
 
 function PlayerStateManager.start()
@@ -395,14 +475,12 @@ function PlayerStateManager.start()
 			end
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			if character and root and root:IsA("BasePart") and root.Position.Y < 1.2 then
-				root.AssemblyLinearVelocity = Vector3.zero
-				if LobbyManager.isLobby() then
-					LobbyManager.placeInLobby(player)
-				else
-					character:PivotTo(CFrame.new(150, 7.5, 130))
+			if character and root and root:IsA("BasePart") then
+				if root.Position.Y < WATER_LEVEL then
+					pullFromWater(player, character, root)
+				elseif not LobbyManager.isLobby() then
+					rememberSafeSpot(player, character, root)
 				end
-				Net.fire(player, "Notify", "Pulled out of the water.", "Info")
 			end
 			if PlayerStateManager.isDowned(player) then
 				if player:GetAttribute("SelfReviving") ~= true then

@@ -1,7 +1,8 @@
 --!strict
--- Optional mid-round side missions, started from MissionTerminal parts (MissionType attribute).
+
 local Missions = {
-	CooldownAfterMission = 60, -- seconds before any terminal can be used again
+	CooldownAfterMission = 60,
+	GateFuses = { ["4"] = 1, ["6"] = 2 } :: { [string]: number },
 	MinRound = 2,
 
 	Types = {
@@ -11,14 +12,14 @@ local Missions = {
 			Duration = 60,
 			Radius = 18,
 			KillsRequired = 20,
-			RewardCredits = 1250, -- each living player
-			RewardWeapon = true, -- random Mystery Box weapon to the activator
+			RewardCredits = 1250,
+			RewardWeapon = true,
 		},
 		HVTBounty = {
 			DisplayName = "HVT Bounty",
 			Description = "Kill the armored elite before it escapes",
 			TimeLimit = 90,
-			RewardCredits = 1500, -- each living player
+			RewardCredits = 1500,
 			RewardWeapon = false,
 		},
 		PowerNodeRepair = {

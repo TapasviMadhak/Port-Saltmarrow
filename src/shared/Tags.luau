@@ -1,5 +1,4 @@
 --!strict
--- CollectionService tag constants used across map builders, server systems, and client UI.
 
 local Tags = table.freeze({
 	SpawnPoint = "ZombieSpawn",
@@ -25,15 +24,17 @@ local Tags = table.freeze({
 	ExfilPoint = "ExfilPoint",
 	LoreNote = "LoreNote",
 	PlayerBound = "PlayerBound",
-	MedSupply = "MedSupply", -- attribute Kind = "Bandage" | "FirstAid"
+	MedSupply = "MedSupply",
 	LobbySpawn = "LobbySpawn",
-	LobbyBoarding = "LobbyBoarding", -- invisible box over the ferry deck: standing in it = ready
-	LobbyBell = "LobbyBell", -- the leader rings it to sail
-	-- Legacy / backwards-compatible aliases
+	LobbyBoarding = "LobbyBoarding",
+	LobbyBell = "LobbyBell",
+
 	MissionTerminal = "MissionTerminal",
 	CircuitBox = "CircuitBox",
 	ExfilTerminal = "ExfilPoint",
 	ExfilPad = "ExfilPad",
+	ExfilGate = "ExfilGate",
+	ExfilBoard = "ExfilBoard",
 	Zombie = "Zombie",
 	PowerUp = "PowerUp",
 })

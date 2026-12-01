@@ -1,10 +1,4 @@
--- Studio-only link between a running playtest and the local relay (tools/bridge.mjs), so the CLI
--- can read the game's output and drive it without the MCP plugin (whose play-session copies don't
--- connect in this Studio). Does nothing outside Studio or when HttpService.HttpEnabled is off.
---   game -> relay : POST /log    batched LogService lines (server + forwarded client warnings/errors)
---   relay -> game : GET  /cmd    next queued command line, run through DevCommands.execute
---   game -> relay : POST /result reply for that command
--- Extra bridge-only commands: "stop" ends the playtest, "status" prints a state summary.
+
 local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
@@ -99,7 +93,7 @@ function StudioBridge.init()
 	LogService.MessageOut:Connect(function(message, messageType)
 		push(KIND[messageType] or "out", message)
 	end)
-	-- Client warnings/errors arrive through the ClientLog remote (sent by DevController in Studio).
+
 	Net.on("ClientLog", function(player, kind, message)
 		if typeof(kind) == "string" and typeof(message) == "string" then
 			push(kind, `[client:{player.Name}] {string.sub(message, 1, 500)}`)
@@ -124,7 +118,7 @@ function StudioBridge.start()
 				reportedFailure = false
 			elseif not reportedFailure then
 				reportedFailure = true
-				-- print, not warn, and only once: this line itself goes into the buffer
+
 				print(`[StudioBridge] relay unreachable ({if ok then response.StatusCode else response}); is tools/bridge.mjs running?`)
 			end
 		end

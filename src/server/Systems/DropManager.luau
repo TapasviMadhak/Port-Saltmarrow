@@ -1,6 +1,5 @@
 --!strict
--- Power-up drops spawned on zombie kills (3% chance capped per round, plus guaranteed Brute and
--- special-round drops). Floating orbs bob for 25s until a living player walks within pickup range.
+
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -74,6 +73,7 @@ local function applyDrop(dropType: string, picker: Player)
 		EconomyManager.awardAll(200, "Carpenter", true)
 	end
 
+	Net.fireAll("PlayCue", "Drop" .. dropType)
 	Net.fireAll("Notify", `{picker.DisplayName} activated {display}!`, "Info")
 end
 

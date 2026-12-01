@@ -1,6 +1,5 @@
 --!strict
--- Rotating Dark Harbour tactical radar minimap (top-right, camera-up).
--- Tracks progressive zone unlocks, proximity sonar, pooled dynamic blips, and zone/zoom footer.
+
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +12,8 @@ local Perks = require(Shared.Config.Perks)
 local PowerUps = require(Shared.Config.PowerUps)
 local Tags = require(Shared.Tags)
 local UiTheme = require(Shared.UiTheme)
+local GuideController = require(script.Parent.GuideController)
 
--- Supports both before and after Tags.ObjectiveKey is added under --!strict.
 local TAG_OBJECTIVE_KEY: string = ((Tags :: any).ObjectiveKey :: string?) or "ObjectiveKey"
 
 local localPlayer = assert(Players.LocalPlayer, "MinimapController requires LocalPlayer")
@@ -27,6 +26,7 @@ local VIEW_RADIUS_NORMAL = 135
 local VIEW_RADIUS_OVERVIEW = 260
 local WALLBUY_RANGE_STUDS = 55
 local SONAR_RANGE_STUDS = 28
+local REDRAW_INTERVAL = 1 / 30
 
 local COLOR_CARD_BG = UiTheme.Color.Tar
 local COLOR_BRASS = UiTheme.Color.Seam
@@ -81,11 +81,11 @@ type FootprintSpec = {
 	ww: number,
 	wd: number,
 	zone: string,
-	kind: string, -- "pad" | "pier" | "boat" | "stair" | "building"
+	kind: string,
 }
 
 local MAP_FOOTPRINTS: { FootprintSpec } = {
-	-- Pads, piers, ferry, and stairs
+
 	{ name = "Zone1Pier", wx = 150, wz = 125, ww = 44, wd = 110, zone = "1", kind = "pier" },
 	{ name = "FerryMarigold", wx = 195, wz = 141, ww = 38, wd = 90, zone = "1", kind = "boat" },
 	{ name = "Zone2Quay", wx = 35, wz = 38, ww = 330, wd = 64, zone = "2", kind = "pad" },
@@ -101,7 +101,7 @@ local MAP_FOOTPRINTS: { FootprintSpec } = {
 	{ name = "KipperStairs", wx = -9, wz = 18, ww = 8, wd = 24, zone = "2", kind = "stair" },
 	{ name = "CliffStairs", wx = -165, wz = 25, ww = 70, wd = 10, zone = "3", kind = "stair" },
 	{ name = "RopewalkStairs", wx = 211, wz = -30, ww = 22, wd = 10, zone = "5", kind = "stair" },
-	-- Building footprints
+
 	{ name = "FerryTerminal", wx = 142, wz = 135, ww = 28, wd = 50, zone = "1", kind = "building" },
 	{ name = "Saloon", wx = 195, wz = 153, ww = 22, wd = 34, zone = "1", kind = "building" },
 	{ name = "HarbourmastersOffice", wx = 172, wz = 18, ww = 44, wd = 24, zone = "2", kind = "building" },
@@ -181,6 +181,7 @@ local MinimapController = {}
 local gui: ScreenGui
 local mapPivot: Frame
 local blipLayer: Frame
+local goalBlip: Frame
 local zoneLabel: TextLabel
 local zoomButton: TextButton
 
@@ -268,8 +269,6 @@ local function isValidWorldInstance(inst: Instance): boolean
 	return inst.Parent ~= nil and inst:IsDescendantOf(workspace)
 end
 
--- Checks active visibility/interactivity for both BasePart nodes (LampFuse) and
--- Model nodes whose PrimaryPart PromptHost starts invisible (ObjectiveKey).
 local function isPickableActive(inst: Instance): boolean
 	if not isValidWorldInstance(inst) then
 		return false
@@ -542,7 +541,7 @@ local function createObjectiveWidget(inst: Instance, kind: string): StaticBlipWi
 	local zIndex = if isKey then 7 else 6
 	local container, label, stroke, ring, ringStroke =
 		makeBadgeWidget(kind .. "_" .. inst.Name, 18, glyph, color, zIndex, true, not isKey, true)
-	-- Keep dark badge fill and crisp glyph size on LampFuse even with sonar ring enabled.
+
 	container.BackgroundTransparency = 0.14
 	label.TextSize = 11
 	return {
@@ -905,6 +904,18 @@ local function buildUi()
 	blipLayer.ZIndex = 5
 	blipLayer.Parent = mapViewport
 
+	goalBlip = Instance.new("Frame")
+	goalBlip.Name = "GoalBlip"
+	goalBlip.AnchorPoint = Vector2.new(0.5, 0.5)
+	goalBlip.Size = UDim2.fromOffset(12, 12)
+	goalBlip.Rotation = 45
+	goalBlip.BackgroundColor3 = COLOR_GOAL_GOLD
+	goalBlip.BorderSizePixel = 0
+	goalBlip.ZIndex = 10
+	goalBlip.Visible = false
+	goalBlip.Parent = blipLayer
+	addStroke(goalBlip, COLOR_BADGE_BG, 2, 0)
+
 	for _, card in CARDINALS do
 		local tick = Instance.new("TextLabel")
 		tick.Name = "Compass_" .. card.label
@@ -1109,7 +1120,6 @@ local function stepRadar()
 	local sinA = math.sin(-headingRad)
 	local nowClock = os.clock()
 
-	-- 1. Rotate static harbour geometry
 	mapPivot.Rotation = -math.deg(headingRad)
 	for _, item in staticRects do
 		local spec = item.spec
@@ -1131,7 +1141,6 @@ local function stepRadar()
 		end
 	end
 
-	-- 2. Orbit N/E/S/W compass ticks
 	for _, tick in compassTicks do
 		local angle = tick.rad - headingRad
 		local cx = math.sin(angle) * COMPASS_RADIUS_PX
@@ -1139,7 +1148,6 @@ local function stepRadar()
 		tick.label.Position = UDim2.new(0.5, cx, 0.5, cy)
 	end
 
-	-- 3. Update footer zone name
 	local currentZone = getCurrentZoneName(playerPos)
 	if currentZone ~= lastZoneText then
 		lastZoneText = currentZone
@@ -1148,7 +1156,8 @@ local function stepRadar()
 		end))
 	end
 
-	local nextGoal = if gameState then strAttr(gameState, "NextZoneGoal") else nil
+	local hinting = GuideController.isHintActive()
+	local nextGoal = if hinting and gameState then strAttr(gameState, "NextZoneGoal") else nil
 	local pulseT = (nowClock * 1.6) % 1
 	local goalSizeBoost = math.floor(0.5 + (0.5 + 0.5 * math.sin(nowClock * 5.2)) * 4.5)
 
@@ -1198,7 +1207,6 @@ local function stepRadar()
 		end
 	end
 
-	-- 4. Update BuyableDoors
 	for door, widget in trackedDoors do
 		if not isDoorVisible(door) then
 			widget.container.Visible = false
@@ -1219,7 +1227,18 @@ local function stepRadar()
 		end
 	end
 
-	-- 5. Update unlocked-zone utilities
+	local goalPosition = if hinting and gameState then gameState:GetAttribute("HintTargetPos") else nil
+	if typeof(goalPosition) == "Vector3" and goalPosition ~= Vector3.zero then
+		local gx, gy = rotatePoint(goalPosition.X, goalPosition.Z, px, pz, scale, cosA, sinA)
+		local _, bx, by = placeBlip(gx, gy, true)
+		local size = 11 + 4 * (0.5 + 0.5 * math.sin(nowClock * 6))
+		goalBlip.Size = UDim2.fromOffset(size, size)
+		goalBlip.Position = UDim2.fromOffset(bx, by)
+		goalBlip.Visible = true
+	else
+		goalBlip.Visible = false
+	end
+
 	local powerOn = gameState ~= nil and gameState:GetAttribute("PowerOn") == true
 	local escapeActive = gameState ~= nil
 		and (gameState:GetAttribute("ExfilAvailable") == true or gameState:GetAttribute("Phase") == "Exfil")
@@ -1260,7 +1279,6 @@ local function stepRadar()
 		end
 	end
 
-	-- 6. Update objective keys & lamp fuses
 	local chestAlpha = 0.5 + 0.5 * math.sin(nowClock * 5)
 	for inst, widget in trackedObjectives do
 		if not isPickableActive(inst) then
@@ -1332,7 +1350,6 @@ local function stepRadar()
 		end
 	end
 
-	-- 7. Update proximity sonar (<= 28 studs horizontal)
 	for inst, widget in trackedSonar do
 		if not isValidWorldInstance(inst) then
 			widget.container.Visible = false
@@ -1368,7 +1385,6 @@ local function stepRadar()
 		end
 	end
 
-	-- 8. Update pooled zombies & bosses
 	local zombieCount = 0
 	local bossCount = 0
 	local bossPulse = (nowClock * 2.2) % 1
@@ -1417,7 +1433,6 @@ local function stepRadar()
 		bossPool[i].container.Visible = false
 	end
 
-	-- 9. Update pooled active drops
 	local dropCount = 0
 	for drop in dropEntitySet do
 		if not isValidWorldInstance(drop) then
@@ -1447,7 +1462,6 @@ local function stepRadar()
 		dropPool[i].frame.Visible = false
 	end
 
-	-- 10. Update pooled other players
 	local otherCount = 0
 	local downedPulse = 0.5 + 0.5 * math.sin(nowClock * 7)
 	for _, other in Players:GetPlayers() do
@@ -1575,7 +1589,14 @@ function MinimapController.start()
 		end
 	end)
 
-	RunService.RenderStepped:Connect(stepRadar)
+	local sinceRedraw = 0
+	RunService.RenderStepped:Connect(function(dt: number)
+		sinceRedraw += dt
+		if sinceRedraw >= REDRAW_INTERVAL then
+			sinceRedraw = 0
+			stepRadar()
+		end
+	end)
 end
 
 return MinimapController

@@ -1,9 +1,4 @@
--- Zombie spawning, damage and behaviour. Each zombie runs one brain coroutine:
---   1. walk to its barricade's OutsidePoint, tear planks until the window is open, climb in
---   2. chase the player dealing the most damage right now (threat), else the nearest; swing at whoever is in reach
---      (PathfindingService, direct MoveTo when close with line of sight)
---   3. melee when in range (cooldown + distance check), despawn and requeue if stuck
--- Special types (Hellhound, Brute, HVT, ExfilBoss) skip the barricade and appear at a window's InsidePoint.
+
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local PathfindingService = game:GetService("PathfindingService")
@@ -19,12 +14,22 @@ local MapService = require(script.Parent.MapService)
 local BarricadeManager = require(script.Parent.BarricadeManager)
 local PlayerStateManager = require(script.Parent.PlayerStateManager)
 
-local WALK_ANIMATION = "rbxassetid://507777826" -- Roblox default R15 walk
+local WALK_ANIMATION = "rbxassetid://507777826"
+local RELOCATABLE = { Walker = true, Hellhound = true }
+local SHADOW_PARTS = { Head = true, UpperTorso = true, LowerTorso = true }
+local UNUSED_STATES = {
+	Enum.HumanoidStateType.Swimming,
+	Enum.HumanoidStateType.FallingDown,
+	Enum.HumanoidStateType.Ragdoll,
+	Enum.HumanoidStateType.Seated,
+	Enum.HumanoidStateType.PlatformStanding,
+	Enum.HumanoidStateType.Climbing,
+}
 
 local ZombieAI = {}
 
-ZombieAI.Died = Signal.new() -- (zombie, killer: Player?, headshot: boolean, typeName: string, position: Vector3)
-ZombieAI.Despawned = Signal.new() -- (zombie) removed without a kill (stuck); callers may requeue it
+ZombieAI.Died = Signal.new()
+ZombieAI.Despawned = Signal.new()
 
 type ZombieData = {
 	typeName: string,
@@ -33,6 +38,8 @@ type ZombieData = {
 	dead: boolean,
 	humanoid: Humanoid,
 	root: BasePart,
+	crowdAngle: number,
+	turner: AlignOrientation?,
 }
 
 local info: { [Model]: ZombieData } = {}
@@ -78,8 +85,13 @@ local function buildTemplate(typeName: string): Model?
 	humanoid.BreakJointsOnDeath = true
 	humanoid.UseJumpPower = true
 	humanoid.JumpPower = 40
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	-- arms out in front: the classic zombie pose
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanTouch = false
+			d.CastShadow = SHADOW_PARTS[d.Name] == true
+		end
+	end
+
 	for _, side in { "Left", "Right" } do
 		local arm = model:FindFirstChild(side .. "UpperArm")
 		local motor = arm and arm:FindFirstChild(side .. "Shoulder")
@@ -119,10 +131,8 @@ local function nearestTarget(position: Vector3): (Player?, BasePart?, number)
 	return best, bestRoot, bestDistance
 end
 
--- Threat: damage a player has dealt to zombies, halving every THREAT_HALF_LIFE seconds. The horde chases
--- the biggest threat within AGGRO_RANGE, so one player can draw zombies off while another revives.
 local THREAT_HALF_LIFE = 3
-local THREAT_MIN = 25 -- below this a player has stopped shooting for a while
+local THREAT_MIN = 25
 local AGGRO_RANGE = 160
 local threat: { [Player]: { value: number, at: number } } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -167,6 +177,143 @@ local function hasLineOfSight(from: BasePart, to: BasePart): boolean
 	return workspace:Raycast(from.Position, to.Position - from.Position, losParams) == nil
 end
 
+local floorParams = RaycastParams.new()
+floorParams.FilterType = Enum.RaycastFilterType.Exclude
+floorParams.RespectCanCollide = true
+floorParams.IgnoreWater = true
+
+local function flatten(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function ignoreBodies()
+	local exclude: { Instance } = { container }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(exclude, player.Character)
+		end
+	end
+	floorParams.FilterDescendantsInstances = exclude
+end
+
+local function floorHeight(from: Vector3): number?
+	local hit = workspace:Raycast(from, Vector3.new(0, -Zombies.Crowd.FloorProbeDepth, 0), floorParams)
+	return if hit then hit.Position.Y else nil
+end
+
+local function canStandAt(spot: Vector3, targetPosition: Vector3, feet: number): boolean
+	local height = floorHeight(spot)
+	if not height or math.abs(height - feet) > Zombies.Crowd.MaxStep then
+		return false
+	end
+	local level = feet + Zombies.Crowd.ClearanceHeight
+	local from = Vector3.new(targetPosition.X, level, targetPosition.Z)
+	local to = Vector3.new(spot.X, level, spot.Z)
+	return workspace:Raycast(from, to - from, floorParams) == nil
+end
+
+local function ownDirection(data: ZombieData): Vector3
+	return Vector3.new(math.cos(data.crowdAngle), 0, math.sin(data.crowdAngle))
+end
+
+local function neighbourPush(data: ZombieData): Vector3
+	local push = Vector3.zero
+	for _, other in info do
+		if other ~= data then
+			local apart = flatten(data.root.Position - other.root.Position)
+			local gap = Zombies.Crowd.PersonalSpace * (data.config.Scale + other.config.Scale) / 2
+			local distance = apart.Magnitude
+			if distance < gap then
+				local away = if distance > 0.05 then apart.Unit else ownDirection(data)
+				push += away * (gap - distance)
+			end
+		end
+	end
+	local limit = Zombies.Crowd.MaxPush * data.config.Scale
+	return if push.Magnitude > limit then push.Unit * limit else push
+end
+
+local function standOffDistance(config: any): number
+	return config.AttackRange * Zombies.Crowd.StandOffFraction
+end
+
+local function crowdSpot(data: ZombieData, targetPosition: Vector3): Vector3?
+	local standOff = standOffDistance(data.config)
+	local fromTarget = flatten(data.root.Position - targetPosition)
+	local bearing = if fromTarget.Magnitude > 0.05 then fromTarget.Unit else ownDirection(data)
+	local push = neighbourPush(data)
+	local spread = bearing * standOff + push
+	if spread.Magnitude < standOff then
+		spread = (if spread.Magnitude > 0.05 then spread.Unit else bearing) * standOff
+	end
+	local sideways = push - bearing * push:Dot(bearing)
+	local slid = (bearing * standOff + sideways).Unit * standOff
+	ignoreBodies()
+	local feet = floorHeight(targetPosition) or targetPosition.Y - Zombies.Crowd.FootDrop
+	for _, candidate in { spread, slid, bearing * standOff } do
+		local spot = targetPosition + candidate
+		if canStandAt(spot, targetPosition, feet) then
+			return spot
+		end
+	end
+	return nil
+end
+
+local function faceTowards(data: ZombieData, targetPosition: Vector3)
+	local root = data.root
+	local flat = Vector3.new(targetPosition.X, root.Position.Y, targetPosition.Z)
+	if (flat - root.Position).Magnitude < 0.1 then
+		return
+	end
+	local turner = data.turner
+	if not turner then
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "TurnAttachment"
+		attachment.Parent = root
+		local created = Instance.new("AlignOrientation")
+		created.Name = "TurnToTarget"
+		created.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		created.Attachment0 = attachment
+		created.Responsiveness = Zombies.Crowd.TurnResponsiveness
+		created.MaxTorque = 1e6
+		created.Parent = root
+		data.turner = created
+		turner = created
+	end
+	local active = turner :: AlignOrientation
+	active.CFrame = CFrame.lookAt(root.Position, flat).Rotation
+	active.Enabled = true
+	data.humanoid.AutoRotate = false
+end
+
+local function faceWhereWalking(data: ZombieData)
+	if data.turner then
+		data.turner.Enabled = false
+	end
+	data.humanoid.AutoRotate = true
+end
+
+local function isEngaging(data: ZombieData, targetRoot: BasePart): boolean
+	local reach = standOffDistance(data.config) + Zombies.Crowd.EngageMargin
+	return flatDistance(data.root.Position, targetRoot.Position) <= reach
+		and math.abs(targetRoot.Position.Y - data.root.Position.Y) < Zombies.Crowd.MaxHeightGap
+		and hasLineOfSight(data.root, targetRoot)
+end
+
+local function holdAround(data: ZombieData, targetRoot: BasePart)
+	local spot = crowdSpot(data, targetRoot.Position)
+	if not spot then
+		local tooFar = flatDistance(data.root.Position, targetRoot.Position) > standOffDistance(data.config)
+		spot = if tooFar then targetRoot.Position else data.root.Position
+	end
+	if flatDistance(data.root.Position, spot :: Vector3) > Zombies.Crowd.ArriveDistance then
+		data.humanoid:MoveTo(spot :: Vector3)
+	else
+		data.humanoid:MoveTo(data.root.Position)
+	end
+	faceTowards(data, targetRoot.Position)
+end
+
 local function kill(model: Model, killer: Player?, headshot: boolean)
 	local data = info[model]
 	if not data or data.dead then
@@ -174,10 +321,11 @@ local function kill(model: Model, killer: Player?, headshot: boolean)
 	end
 	data.dead = true
 	info[model] = nil
+	faceWhereWalking(data)
 	local position = data.root.Position
 	CollectionService:RemoveTag(model, Tags.Zombie)
 	data.humanoid.Health = 0
-	Debris:AddItem(model, 4)
+	Debris:AddItem(model, Zombies.CorpseLifetime)
 	ZombieAI.Died:Fire(model, killer, headshot, data.typeName, position)
 end
 
@@ -222,6 +370,30 @@ local function enterThroughBarricade(model: Model, data: ZombieData, barricade: 
 	end
 end
 
+local pathsInFlight = 0
+
+local function repathDelay(distance: number): number
+	local base = Zombies.PathRecomputeInterval
+	if distance < 30 then
+		return base
+	elseif distance < 70 then
+		return base * 2
+	end
+	return base * 4
+end
+
+local function computeRoute(path: Path, from: Vector3, to: Vector3): { PathWaypoint }?
+	pathsInFlight += 1
+	local ok = pcall(function()
+		path:ComputeAsync(from, to)
+	end)
+	pathsInFlight -= 1
+	if ok and path.Status == Enum.PathStatus.Success then
+		return path:GetWaypoints()
+	end
+	return nil
+end
+
 local function brain(model: Model, data: ZombieData, barricade: Model?)
 	local humanoid, root, config = data.humanoid, data.root, data.config
 	local function alive()
@@ -242,7 +414,8 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 	local waypointIndex = 0
 	local lastPath = 0
 	local lastAttack = 0
-	local recompute = Zombies.PathRecomputeInterval * (0.8 + math.random() * 0.6)
+	local jitter = 0.8 + math.random() * 0.4
+	local farSince: number? = nil
 	local progressPosition, progressTime = root.Position, os.clock()
 
 	while alive() do
@@ -253,13 +426,29 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 		local target, targetRoot, distance = chooseTarget(root.Position)
 		local now = os.clock()
 		if not target or not targetRoot then
+			faceWhereWalking(data)
 			humanoid:MoveTo(root.Position)
 			progressTime = now
 			task.wait(0.5)
 			continue
 		end
 
-		-- chasing someone else doesn't make a zombie ignore the player standing in its face
+		local nearestDistance = distance
+		if RELOCATABLE[data.typeName] and distance > Zombies.RelocateDistance then
+			local _, _, closest = nearestTarget(root.Position)
+			nearestDistance = closest
+		end
+		if RELOCATABLE[data.typeName] and nearestDistance > Zombies.RelocateDistance then
+			local since = farSince or now
+			farSince = since
+			if now - since > Zombies.RelocateAfter then
+				ZombieAI.despawn(model)
+				return
+			end
+		else
+			farSince = nil
+		end
+
 		local victim, victimRoot, victimDistance = target, targetRoot, distance
 		if distance > config.AttackRange then
 			local np, nr, nd = nearestTarget(root.Position)
@@ -273,29 +462,36 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 			and now - lastAttack >= config.AttackCooldown
 		then
 			lastAttack = now
+			model:SetAttribute("AttackCount", ((model:GetAttribute("AttackCount") :: number?) or 0) + 1)
 			PlayerStateManager.damage(victim, data.damage)
 		end
 
 		local sameElevation = math.abs(targetRoot.Position.Y - root.Position.Y) < 2.2
-		if sameElevation and distance <= Zombies.DirectChaseDistance and hasLineOfSight(root, targetRoot) then
+		local engaging = isEngaging(data, targetRoot)
+		if not engaging then
+			faceWhereWalking(data)
+		end
+		if engaging then
+			holdAround(data, targetRoot)
+			waypoints = nil
+		elseif sameElevation and distance <= Zombies.DirectChaseDistance and hasLineOfSight(root, targetRoot) then
 			humanoid:MoveTo(targetRoot.Position)
 			waypoints = nil
 		else
-			if not waypoints or now - lastPath >= recompute then
+			local pause = if waypoints then repathDelay(distance) else Zombies.PathRetryDelay
+			local due = now - lastPath >= pause * jitter
+			if due and pathsInFlight < Zombies.MaxConcurrentPaths then
 				lastPath = now
-				local ok = pcall(function()
-					path:ComputeAsync(root.Position, targetRoot.Position)
-				end)
-				if ok and path.Status == Enum.PathStatus.Success then
-					waypoints = path:GetWaypoints()
+				waypoints = computeRoute(path, root.Position, targetRoot.Position)
+				if not alive() then
+					return
+				end
+				if waypoints then
 					waypointIndex = 2
+				elseif sameElevation then
+					humanoid:MoveTo(targetRoot.Position)
 				else
-					waypoints = nil
-					if sameElevation then
-						humanoid:MoveTo(targetRoot.Position)
-					else
-						humanoid:MoveTo(root.Position)
-					end
+					humanoid:MoveTo(root.Position)
 				end
 			end
 			if waypoints then
@@ -317,23 +513,22 @@ local function brain(model: Model, data: ZombieData, barricade: Model?)
 			end
 		end
 
-		if (root.Position - progressPosition).Magnitude > 3 or distance <= config.AttackRange + 2 then
+		if engaging or (root.Position - progressPosition).Magnitude > 3 or distance <= config.AttackRange + 2 then
 			progressPosition, progressTime = root.Position, now
 		elseif now - progressTime > Zombies.DespawnIfStuckAfter then
 			ZombieAI.despawn(model)
 			return
 		end
-		task.wait(0.1)
+		task.wait(Zombies.ThinkInterval)
 	end
 end
 
 export type SpawnOptions = { skipBarricade: boolean? }
 
--- Spawns a zombie of `typeName` scaled for `round` at a ZombieSpawnPoint. Returns the model or nil.
 function ZombieAI.spawn(typeName: string, round: number, spawnPoint: BasePart, options: SpawnOptions?): Model?
 	local config = Zombies.Types[typeName]
 	local template = getTemplate(typeName)
-	if not config or not template then
+	if not config or not template or ZombieAI.getAliveCount() >= Zombies.MaxAlive then
 		return nil
 	end
 	local barricade = BarricadeManager.get(spawnPoint:GetAttribute("Barricade"))
@@ -349,7 +544,9 @@ function ZombieAI.spawn(typeName: string, round: number, spawnPoint: BasePart, o
 
 	local model = template:Clone()
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	for _, state in UNUSED_STATES do
+		humanoid:SetStateEnabled(state, false)
+	end
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local health = math.max(1, math.floor(Waves.health(round, #Players:GetPlayers()) * config.HealthMultiplier))
 	humanoid.MaxHealth = health
@@ -378,10 +575,12 @@ function ZombieAI.spawn(typeName: string, round: number, spawnPoint: BasePart, o
 		dead = false,
 		humanoid = humanoid,
 		root = root,
+		crowdAngle = math.random() * math.pi * 2,
+		turner = nil,
 	}
 	info[model] = data
 	humanoid.Died:Connect(function()
-		kill(model, nil, false) -- falls / other deaths; no-op if already killed by damage()
+		kill(model, nil, false)
 	end)
 
 	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
@@ -401,8 +600,6 @@ function ZombieAI.spawn(typeName: string, round: number, spawnPoint: BasePart, o
 	return model
 end
 
--- Applies damage. Returns true if this hit killed the zombie, false if it survived,
--- nil if the model is not a living zombie (already dead, not a zombie).
 function ZombieAI.damage(model: Model, amount: number, attacker: Player?, headshot: boolean): boolean?
 	local data = info[model]
 	if not data or data.dead then
@@ -420,7 +617,6 @@ function ZombieAI.damage(model: Model, amount: number, attacker: Player?, headsh
 	return false
 end
 
--- Living zombie model that owns `part`, if any.
 function ZombieAI.fromPart(part: Instance): Model?
 	local model = part:FindFirstAncestorOfClass("Model")
 	while model do
@@ -456,7 +652,6 @@ function ZombieAI.getAliveCount(): number
 	return n
 end
 
--- Boosts walk speed on living stragglers so the final zombies cannot be kited indefinitely.
 function ZombieAI.enrageRemaining(minSpeed: number)
 	for _, data in info do
 		if not data.dead and data.humanoid.Parent and data.humanoid.WalkSpeed < minSpeed then
@@ -465,14 +660,12 @@ function ZombieAI.enrageRemaining(minSpeed: number)
 	end
 end
 
--- Kills every living zombie (Nuke). Kill events fire with `killer` (may be nil).
 function ZombieAI.killAll(killer: Player?)
 	for model in table.clone(info) do
 		kill(model, killer, false)
 	end
 end
 
--- Removes every zombie silently (match reset).
 function ZombieAI.clear()
 	for model, data in table.clone(info) do
 		data.dead = true
@@ -496,7 +689,7 @@ function ZombieAI.init()
 end
 
 function ZombieAI.start()
-	-- Build rigs up front so the first spawn of each type doesn't hitch.
+
 	for typeName in Zombies.Types do
 		getTemplate(typeName)
 	end

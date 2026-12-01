@@ -1,29 +1,25 @@
--- Fallback finish for gun meshes whose kit textures Roblox no longer serves (AssetFetchStatus.Failure).
--- A failed TextureID renders light grey and hides Color, so a failing texture is cleared and the part
--- painted; the original id stays in the KitTextureID attribute and is restored on a rerun once it loads.
--- Covers ReplicatedStorage.WeaponModels and the wall-buy copies in SaltmarrowMap. Safe to rerun.
--- Run: node tools/run-luau.mjs tools/weapon-colors.luau
+
 local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GUNMETAL = { Color3.fromRGB(46, 48, 52), Enum.Material.Metal }
 local WALNUT = { Color3.fromRGB(86, 56, 36), Enum.Material.Wood }
--- by mesh asset id: the part's main body colour
+
 local FINISH: { [string]: { any } } = {
-	["2759059561"] = WALNUT, -- sniper body/stock
-	["2492890820"] = GUNMETAL, -- auto rifle
-	["2492936134"] = GUNMETAL, -- smg
-	["2492922600"] = GUNMETAL, -- pistol frame
+	["2759059561"] = WALNUT,
+	["2492890820"] = GUNMETAL,
+	["2492936134"] = GUNMETAL,
+	["2492922600"] = GUNMETAL,
 }
-local DEFAULT = { Color3.fromRGB(34, 35, 38), Enum.Material.Metal } -- bolts, magazines, pumps
--- textures that still load but clash once the rest of the gun is painted (pistol's bare-silver slide)
+local DEFAULT = { Color3.fromRGB(34, 35, 38), Enum.Material.Metal }
+
 local ALWAYS_PAINT: { [string]: boolean } = { ["2492923497"] = true }
 
 local parts: { MeshPart } = {}
 local function collect(root: Instance)
 	for _, d in root:GetDescendants() do
-		if d:IsA("MeshPart") and not d:GetAttribute("FixedFinish") then -- weapon-models.luau owns those
+		if d:IsA("MeshPart") and not d:GetAttribute("FixedFinish") then
 			table.insert(parts, d)
 		end
 	end
@@ -36,7 +32,6 @@ for _, w in CollectionService:GetTagged("WallBuy") do
 	end
 end
 
--- which kit textures load right now
 local status: { [string]: Enum.AssetFetchStatus } = {}
 local ids: { string } = {}
 for _, p in parts do

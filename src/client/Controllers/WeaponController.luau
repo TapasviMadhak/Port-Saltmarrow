@@ -1,7 +1,4 @@
--- Client side of the gun system: input, a first-person viewmodel, predicted firing with local
--- tracers/recoil, crosshair and hitmarkers. The server re-validates every shot (WeaponSystem) and
--- its WeaponState snapshots overwrite the local prediction.
--- Controls: LMB fire (hold for automatics), R reload, 1/2/3 switch weapon.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,7 +9,9 @@ local Net = require(Shared.Net)
 local Signal = require(Shared.Signal)
 local Types = require(Shared.Types)
 local Weapons = require(Shared.Config.Weapons)
+local PlayerConfig = require(Shared.Config.PlayerConfig)
 local WeaponVisual = require(Shared.WeaponVisual)
+local MovementController = require(script.Parent.MovementController)
 local UiTheme = require(Shared.UiTheme)
 
 type Snapshot = Types.WeaponStateSnapshot
@@ -22,17 +21,44 @@ local player = Players.LocalPlayer
 
 local WeaponController = {}
 
-WeaponController.Changed = Signal.new() -- (state) fired on every snapshot / predicted shot
-WeaponController.Fired = Signal.new() -- (slot)
+WeaponController.Changed = Signal.new()
+WeaponController.Fired = Signal.new()
+WeaponController.DryFired = Signal.new()
 
 local state: Snapshot? = nil
 local triggerHeld = false
 local lastShot = 0
+local CADENCE_CARRY = 0.1
+local CLICK_BUFFER = 0.2
+local queuedClickAt: number? = nil
 local recoil = 0
+local climbGoal = 0
+local climbShown = 0
+local lastKickAt = 0
+local sway = CFrame.new()
+local bobPhase = 0
+
+local SPRINT_HOLD = CFrame.new(-0.2, -0.2, 0.2) * CFrame.Angles(math.rad(-12), math.rad(24), math.rad(8))
+local SLIDE_HOLD = CFrame.new(-0.15, 0.05, 0) * CFrame.Angles(0, 0, math.rad(22))
+
+local function swayTarget(dt: number): CFrame
+	local motion = MovementController.getMotion()
+	if motion == "slide" then
+		return SLIDE_HOLD
+	end
+	if motion == "idle" then
+		return CFrame.new()
+	end
+	local sprinting = motion == "sprint"
+	bobPhase += dt * (if sprinting then 13 else 9)
+	local reach = if sprinting then 0.07 else 0.03
+	local bob = CFrame.new(math.cos(bobPhase) * reach, -math.abs(math.sin(bobPhase)) * reach, 0)
+	return if sprinting and not triggerHeld then SPRINT_HOLD * bob else bob
+end
 
 local viewmodel: WeaponVisual.Visual? = nil
 local viewmodelKey = ""
-local viewGrip = CFrame.new() -- where the viewmodel's grip was last placed
+local viewGrip = CFrame.new()
 local muzzleLight: PointLight? = nil
 
 local hitmarker: TextLabel
@@ -192,6 +218,41 @@ local function spreadDirection(direction: Vector3, degrees: number): Vector3
 	return (CFrame.lookAt(Vector3.zero, direction) * CFrame.Angles(0, 0, roll) * CFrame.Angles(angle, 0, 0)).LookVector
 end
 
+local function addCameraKick(weaponId: string)
+	local stats = Weapons[weaponId]
+	if stats then
+		climbGoal = math.min(climbGoal + stats.Recoil.Kick, stats.Recoil.Limit)
+		lastKickAt = os.clock()
+	end
+end
+
+local function stepCameraKick(dt: number)
+	if not alive() then
+		climbGoal, climbShown = 0, 0
+		return
+	end
+	local tuning = PlayerConfig.Recoil
+	if os.clock() - lastKickAt > tuning.RecoverDelay then
+		climbGoal *= math.exp(-dt * tuning.Recover)
+		if climbGoal < 0.005 then
+			climbGoal = 0
+		end
+	end
+	local nextShown = climbShown + (climbGoal - climbShown) * math.min(1, dt * tuning.Snap)
+	if math.abs(nextShown - climbGoal) < 0.002 then
+		nextShown = climbGoal
+	end
+	local change = nextShown - climbShown
+	climbShown = nextShown
+	if change ~= 0 then
+		camera().CFrame *= CFrame.Angles(math.rad(change), 0, 0)
+	end
+end
+
+function WeaponController.getCameraKick(): number
+	return climbShown
+end
+
 local function tryFire()
 	local slot = WeaponController.getCurrent()
 	if not slot or not alive() or WeaponController.isReloading() then
@@ -200,14 +261,17 @@ local function tryFire()
 	if slot.Mag <= 0 then
 		if slot.Reserve > 0 then
 			Net.send("ReloadWeapon")
+		else
+			WeaponController.DryFired:Fire()
 		end
 		return
 	end
 	local now = os.clock()
-	if now - lastShot < slot.FireInterval then
+	local sinceLast = now - lastShot
+	if sinceLast < slot.FireInterval then
 		return
 	end
-	lastShot = now
+	lastShot = if sinceLast < slot.FireInterval + CADENCE_CARRY then lastShot + slot.FireInterval else now
 	slot.Mag -= 1
 
 	local cf = camera().CFrame
@@ -223,6 +287,7 @@ local function tryFire()
 		tracer(from, d, slot.Range, color)
 	end
 	recoil = math.min(recoil + 1, 3)
+	addCameraKick(slot.Id)
 	if muzzleLight then
 		local light = muzzleLight
 		light.Enabled = true
@@ -232,6 +297,29 @@ local function tryFire()
 	end
 	WeaponController.Fired:Fire(slot)
 	WeaponController.Changed:Fire(state)
+end
+
+local function pressTrigger()
+	local slot = WeaponController.getCurrent()
+	if slot and not slot.Automatic and os.clock() - lastShot < slot.FireInterval then
+		queuedClickAt = os.clock()
+	else
+		tryFire()
+	end
+end
+
+local function fireQueuedClick()
+	local queued = queuedClickAt
+	if not queued then
+		return
+	end
+	local slot = WeaponController.getCurrent()
+	if not slot or os.clock() - queued > CLICK_BUFFER then
+		queuedClickAt = nil
+	elseif os.clock() - lastShot >= slot.FireInterval then
+		queuedClickAt = nil
+		tryFire()
+	end
 end
 
 local function showHitmarker(headshot: boolean, killed: boolean)
@@ -265,7 +353,7 @@ function WeaponController.init()
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			triggerHeld = true
-			tryFire()
+			pressTrigger()
 		elseif input.KeyCode == Enum.KeyCode.R then
 			Net.send("ReloadWeapon")
 		elseif input.KeyCode == Enum.KeyCode.One then
@@ -283,26 +371,31 @@ function WeaponController.init()
 	end)
 end
 
--- Fires the current weapon once along the current camera direction, exactly like a click
--- (used by DevController's Studio-only aim bot).
 function WeaponController.fireOnce()
 	tryFire()
 end
 
+function WeaponController.click()
+	pressTrigger()
+end
+
 function WeaponController.start()
 	Net.send("RequestWeaponState")
+	RunService:BindToRenderStep("WeaponCameraKick", Enum.RenderPriority.Camera.Value + 1, stepCameraKick)
 	RunService.RenderStepped:Connect(function(dt)
 		local slot = WeaponController.getCurrent()
 		if triggerHeld and slot and slot.Automatic then
 			tryFire()
 		end
+		fireQueuedClick()
 		recoil = math.max(0, recoil - dt * 10)
+		sway = sway:Lerp(swayTarget(dt), math.min(1, dt * 14))
 		if viewmodel then
 			local cf = camera().CFrame
 			local kick = CFrame.new(0, 0, recoil * 0.12) * CFrame.Angles(math.rad(recoil * 2), 0, 0)
 			local visible = alive()
-			-- right-hand hold, low in the frame; parked far below the camera while dead
-			viewGrip = cf * CFrame.new(0.75, if visible then -0.85 else -500, -1.5) * kick
+
+			viewGrip = cf * CFrame.new(0.78, if visible then -0.88 else -500, -1.95) * sway * kick
 			viewmodel.place(viewGrip)
 		end
 	end)

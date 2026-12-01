@@ -1,7 +1,6 @@
--- THE server entry point. Every system is a ModuleScript in ./Systems exposing optional init()/start().
--- Phase 1: init() every system (wire signals, create state). Phase 2: start() every system (loops).
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net")) -- creates every remote before any system runs
+require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Systems = script.Parent:WaitForChild("Systems")
 

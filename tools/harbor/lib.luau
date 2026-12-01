@@ -1,10 +1,4 @@
--- Port Saltmarrow construction library (original map). Prefixed to every zone script:
---   node tools/run-luau.mjs tools/harbor/lib.luau tools/harbor/zone1.luau
--- Construction rules ("anti-slop", enforced by L.wall / L.building):
---   every procedural wall = Concrete foundation trim (1.5 high, +0.4 each side) + primary wall
---   (Brick/Concrete/Cobblestone/WoodPlanks, muted 1990s colours) + Slate/CorrodedMetal cornice,
---   every building gets corner pillars, every opening is a real hole framed by 4 parts.
--- Coordinates: +Y up, north = -Z. Spawn is (0,0,0).
+
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -12,7 +6,6 @@ local ServerStorage = game:GetService("ServerStorage")
 local L = {}
 local M = Enum.Material
 
--- Muted early-90s palette.
 L.C = {
 	brickRed = Color3.fromRGB(122, 72, 60),
 	brickBrown = Color3.fromRGB(104, 78, 64),
@@ -38,8 +31,6 @@ L.C = {
 }
 
 L.rng = Random.new(1991)
-
--- ===== Basics =====
 
 function L.part(props: { [string]: any }): BasePart
 	local p = Instance.new(props.ClassName or "Part") :: BasePart
@@ -97,7 +88,6 @@ function L.root(): Folder
 	return L.folder(workspace, "SaltmarrowMap")
 end
 
--- Fresh zone folder (rebuilding a zone replaces it).
 function L.zone(name: string): Folder
 	local old = L.root():FindFirstChild(name)
 	if old then
@@ -122,7 +112,7 @@ function L.label(p: BasePart, face: Enum.NormalId, text: string, color: Color3, 
 	t.TextColor3 = color
 	t.Text = text
 	t.Parent = gui
-	-- a painter leaves a margin: lettering never touches the board edge
+
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0.07, 0)
 	pad.PaddingRight = UDim.new(0.07, 0)
@@ -130,26 +120,23 @@ function L.label(p: BasePart, face: Enum.NormalId, text: string, color: Color3, 
 	pad.PaddingBottom = UDim.new(0.12, 0)
 	pad.Parent = t
 end
--- painted boards (Antique callers) -> letterpress serif; machine/gate plates (Gotham callers) -> condensed stencil sans
+
 L.SIGN_FACES = {
 	[Enum.Font.Antique] = Font.new(Font.fromEnum(Enum.Font.Merriweather).Family, Enum.FontWeight.Bold),
 	[Enum.Font.GothamBlack] = Font.new(Font.fromEnum(Enum.Font.Oswald).Family, Enum.FontWeight.SemiBold),
 }
 
--- CFrame at `pos` whose X axis runs along `dir` (any slope) and Y stays as close to world-up as possible.
 function L.frameAlong(pos: Vector3, dir: Vector3): CFrame
 	local right = dir.Unit
 	local up = (Vector3.yAxis - right * right:Dot(Vector3.yAxis)).Unit
 	return CFrame.fromMatrix(pos, right, up)
 end
 
--- ===== Walls & buildings =====
-
 export type Opening = {
-	at: number, -- distance of the opening's centre from the wall's start
+	at: number,
 	w: number,
 	h: number,
-	sill: number?, -- height of the bottom of the opening (0 = doorway)
+	sill: number?,
 	glass: boolean?,
 	glassColor: Color3?,
 }
@@ -166,7 +153,6 @@ export type WallOpts = {
 	noCornice: boolean?,
 }
 
--- Wall from a to b (base points). Real holes for openings, each framed by 4 parts.
 function L.wall(parent: Instance, a: Vector3, b: Vector3, opts: WallOpts): Model
 	local model = L.model(parent, "Wall")
 	local length = (b - a).Magnitude
@@ -192,10 +178,10 @@ function L.wall(parent: Instance, a: Vector3, b: Vector3, opts: WallOpts): Model
 	for _, o in openings do
 		local x0, x1 = o.at - o.w / 2, o.at + o.w / 2
 		local sill = o.sill or 0
-		-- an opening as tall as the wall is an open-topped gap (gateways in low walls): no lintel
+
 		local openTop = sill + o.h >= H
 		local top = if openTop then H else math.min(sill + o.h, H - 0.6)
-		-- 4-part frame protruding past both faces
+
 		local fw, fd = 0.5, T + 0.5
 		piece("FrameLeft", x0 - fw, x0 + 0.06, sill, top, fd, trimMat, trimColor)
 		piece("FrameRight", x1 - 0.06, x1 + fw, sill, top, fd, trimMat, trimColor)
@@ -209,7 +195,7 @@ function L.wall(parent: Instance, a: Vector3, b: Vector3, opts: WallOpts): Model
 			table.insert(doorGaps, { x0 - fw, x1 + fw })
 		end
 		if o.glass then
-			piece("Glass", x0 + 0.03, x1 - 0.03, sill + 0.03, top - 0.03, 0.3, M.SmoothPlastic, o.glassColor or Color3.fromRGB(86, 108, 122), { Transparency = 0.3, Reflectance = 0.25 }) -- Glass material vanished at range and shimmered up close
+			piece("Glass", x0 + 0.03, x1 - 0.03, sill + 0.03, top - 0.03, 0.3, M.SmoothPlastic, o.glassColor or Color3.fromRGB(86, 108, 122), { Transparency = 0.3, Reflectance = 0.25 })
 			local mCols = if o.w >= 6 then { o.at - o.w * 0.25, o.at, o.at + o.w * 0.25 } else { o.at }
 			for _, mx in mCols do
 				piece("MullionV", mx - 0.08, mx + 0.08, sill + 0.04, top - 0.04, 0.44, trimMat, trimColor, { CanCollide = false })
@@ -219,8 +205,7 @@ function L.wall(parent: Instance, a: Vector3, b: Vector3, opts: WallOpts): Model
 		end
 		cursor = x1
 	end
-	-- Wall body: split the length at every opening edge, then fill each column around the openings
-	-- that cover it. Openings may be stacked (a window above a door) but must not partly overlap.
+
 	local xs = { 0, length }
 	for _, o in openings do
 		table.insert(xs, math.clamp(o.at - o.w / 2, 0, length))
@@ -250,7 +235,6 @@ function L.wall(parent: Instance, a: Vector3, b: Vector3, opts: WallOpts): Model
 		end
 	end
 
-	-- Foundation trim, interrupted by doorways
 	local start = 0
 	for _, gap in doorGaps do
 		piece("Foundation", start, gap[1], 0, 1.5, T + 0.8, M.Concrete, L.C.concreteDark)
@@ -266,8 +250,8 @@ end
 
 export type BuildingOpts = {
 	name: string,
-	center: Vector3, -- footprint centre at ground level
-	size: Vector2, -- X width, Z depth
+	center: Vector3,
+	size: Vector2,
 	height: number,
 	thickness: number?,
 	mat: Enum.Material?,
@@ -279,9 +263,9 @@ export type BuildingOpts = {
 	roofColor: Color3?,
 	pillarMat: Enum.Material?,
 	pillarColor: Color3?,
-	floors: { number }?, -- heights of upper floor slabs
+	floors: { number }?,
 	noRoof: boolean?,
-	-- openings per side; `at` measured from the side's min-X (N/S) or min-Z (E/W) corner
+
 	N: { Opening }?,
 	S: { Opening }?,
 	E: { Opening }?,
@@ -333,8 +317,6 @@ function L.building(parent: Instance, o: BuildingOpts): Model
 	return m
 end
 
--- Street-facing shop (closed interior) with a framed glass shopfront, a closed door panel,
--- upstairs windows and a fascia sign. `front` = side facing the street ("N"|"S"|"E"|"W").
 export type ShopOpts = {
 	name: string,
 	center: Vector3,
@@ -356,7 +338,7 @@ function L.shopfront(parent: Instance, o: ShopOpts): Model
 		{ at = mid - 7.5, w = 7, h = 6, sill = 2, glass = true },
 		{ at = mid + 7.5, w = 7, h = 6, sill = 2, glass = true },
 	}
-	if o.height >= 16 then -- upstairs windows
+	if o.height >= 16 then
 		for _, dx in { -9, -3, 3, 9 } do
 			if math.abs(dx) + 2 < mid then
 				table.insert(openings, { at = mid + dx, w = 3, h = 4, sill = 11, glass = true })
@@ -374,7 +356,7 @@ function L.shopfront(parent: Instance, o: ShopOpts): Model
 	}
 	;(spec :: any)[o.front] = openings
 	local m = L.building(parent, spec)
-	-- closed door panel in the doorway + fascia sign above the shopfront
+
 	local c = o.center
 	local half = if alongX then o.size.Y / 2 else o.size.X / 2
 	local outward = ({ N = Vector3.new(0, 0, -1), S = Vector3.new(0, 0, 1), E = Vector3.new(1, 0, 0), W = Vector3.new(-1, 0, 0) })[o.front]
@@ -388,11 +370,8 @@ function L.shopfront(parent: Instance, o: ShopOpts): Model
 	return m
 end
 
--- ===== Streets =====
-
 export type RoadOpts = { width: number?, sidewalk: number?, lines: boolean?, sidewalkLeft: boolean?, sidewalkRight: boolean? }
 
--- Road from a to b along its centreline (may slope). Raised concrete sidewalks + curbs on both sides.
 function L.road(parent: Instance, a: Vector3, b: Vector3, o: RoadOpts?): Model
 	local opts = o or {}
 	local m = L.model(parent, "Road")
@@ -417,7 +396,6 @@ function L.road(parent: Instance, a: Vector3, b: Vector3, o: RoadOpts?): Model
 	return m
 end
 
--- Streetlight with a shadow-casting SpotLight; `facing` is the horizontal direction the arm reaches.
 function L.streetlight(parent: Instance, pos: Vector3, facing: Vector3): Model
 	local m = L.model(parent, "Streetlight")
 	local dir = Vector3.new(facing.X, 0, facing.Z).Unit
@@ -445,8 +423,6 @@ function L.streetlight(parent: Instance, pos: Vector3, facing: Vector3): Model
 	light.Parent = head
 	return m
 end
-
--- ===== Synty assets =====
 
 local syntyIndex: { MeshPart }? = nil
 local function buildIndex(): { MeshPart }
@@ -479,7 +455,6 @@ end
 
 export type SyntyOpts = { scale: number?, color: Color3?, name: string?, collide: boolean? }
 
--- Clones a Synty mesh whose name matches `pattern`, standing on `cf` (bottom of the mesh at cf.Y).
 function L.synty(parent: Instance, pattern: string, cf: CFrame, o: SyntyOpts?): MeshPart?
 	local source = L.findSynty(pattern)
 	if not source then
@@ -501,8 +476,6 @@ function L.synty(parent: Instance, pattern: string, cf: CFrame, o: SyntyOpts?): 
 	clone.Parent = parent
 	return clone
 end
-
--- ===== Effects =====
 
 function L.smoke(parent: BasePart, size: number?, dark: boolean?)
 	local e = Instance.new("ParticleEmitter")
@@ -538,7 +511,6 @@ function L.fire(parent: BasePart, size: number?)
 	light.Parent = parent
 end
 
--- Burnt-out car (Synty vehicle), optionally burning.
 function L.wreck(parent: Instance, pattern: string, cf: CFrame, burning: boolean?): Model
 	local m = L.model(parent, "Wreck")
 	local car = L.synty(m, pattern, cf, { color = Color3.fromRGB(92, 84, 78) })
@@ -550,9 +522,6 @@ function L.wreck(parent: Instance, pattern: string, cf: CFrame, burning: boolean
 	return m
 end
 
--- ===== Gameplay-node props (tagged for Stage 2) =====
-
--- Debris barrier across a gap. cf: centre on the ground, X axis runs across the gap.
 function L.debris(parent: Instance, name: string, cf: CFrame, width: number, cost: number, fromZone: string, toZone: string): Model
 	local m = L.model(parent, name)
 	local blocker = L.box(m, "Blocker", cf * CFrame.new(0, 8, 0), Vector3.new(width, 16, 4), M.SmoothPlastic, Color3.new(0, 0, 0), { Transparency = 1 })
@@ -573,7 +542,7 @@ function L.debris(parent: Instance, name: string, cf: CFrame, width: number, cos
 		else
 			L.box(m, "Rubble", at * CFrame.new(0, 1.2, 0) * CFrame.Angles(r:NextNumber(-0.4, 0.4), 0, r:NextNumber(-0.4, 0.4)), Vector3.new(4, 2.4, 3), M.Concrete, L.C.concreteDark)
 		end
-		-- planks leaning over the pile
+
 		L.box(m, "Plank", at * CFrame.new(0, 3.5, 0) * CFrame.Angles(0, 0, r:NextNumber(-0.9, 0.9)), Vector3.new(7, 0.5, 1), M.WoodPlanks, L.C.woodDark)
 		x += r:NextNumber(3.5, 5)
 	end
@@ -584,9 +553,6 @@ function L.debris(parent: Instance, name: string, cf: CFrame, width: number, cos
 	return m
 end
 
--- Boarded opening zombies break through, compatible with BarricadeManager
--- (Planks/PlayerBlocker/OutsidePoint/InsidePoint). Adds the ZombieSpawn outside it.
--- center: base of the opening on the wall line; outward: horizontal unit vector pointing outside.
 function L.barricade(parent: Instance, name: string, center: Vector3, outward: Vector3, width: number, zoneId: string): Model
 	local m = L.model(parent, name)
 	m:SetAttribute("ZoneId", zoneId)
@@ -612,7 +578,6 @@ function L.barricade(parent: Instance, name: string, center: Vector3, outward: V
 	return m
 end
 
--- Outdoor ground spawn: cracked asphalt and rubble.
 function L.groundSpawn(parent: Instance, name: string, pos: Vector3, zoneId: string): BasePart
 	local r = L.rng
 	for i = 1, 5 do
@@ -623,8 +588,39 @@ function L.groundSpawn(parent: Instance, name: string, pos: Vector3, zoneId: str
 	return spawn
 end
 
--- Chalk wall-buy: glowing chalk outline + the real weapon mesh from ReplicatedStorage.WeaponModels.
--- cf sits on the wall surface with LookVector pointing out of the wall.
+function L.mountGun(gun: Model, cf: CFrame, maxLength: number, maxHeight: number)
+	local root = gun.PrimaryPart :: BasePart
+	local handle = root:FindFirstChild("HandleAttachment") :: Attachment
+	local tip = root:FindFirstChild("TipAttachment") :: Attachment
+	local pivot = gun:GetPivot()
+	local forward = pivot:VectorToObjectSpace(root.CFrame:VectorToWorldSpace((tip.Position - handle.Position) * Vector3.new(1, 0, 1))).Unit
+	local facing = CFrame.lookAt(Vector3.zero, forward)
+	local aim = CFrame.lookAt(Vector3.zero, cf.RightVector, cf.UpVector)
+	gun:PivotTo(CFrame.new(cf.Position) * aim * facing:Inverse())
+	local function extents(): (Vector3, Vector3)
+		local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+		for _, d in gun:GetDescendants() do
+			if d:IsA("BasePart") then
+				local half = d.Size / 2
+				for _, sx in { -1, 1 } do
+					for _, sy in { -1, 1 } do
+						for _, sz in { -1, 1 } do
+							local corner = cf:PointToObjectSpace(d.CFrame:PointToWorldSpace(Vector3.new(sx * half.X, sy * half.Y, sz * half.Z)))
+							low, high = low:Min(corner), high:Max(corner)
+						end
+					end
+				end
+			end
+		end
+		return low, high
+	end
+	local low, high = extents()
+	local span = high - low
+	gun:ScaleTo(gun:GetScale() * math.min(1.8, maxLength / span.X, maxHeight / span.Y))
+	low, high = extents()
+	gun:PivotTo(gun:GetPivot() - cf:VectorToWorldSpace((low + high) / 2))
+end
+
 function L.wallBuy(parent: Instance, cf: CFrame, weaponName: string, cost: number, zoneId: string): Model
 	local m = L.model(parent, "WallBuy_" .. weaponName)
 	local W, Hh = 6, 2.8
@@ -645,8 +641,7 @@ function L.wallBuy(parent: Instance, cf: CFrame, weaponName: string, cost: numbe
 				d.CanCollide = false
 			end
 		end
-		gun:ScaleTo(1.6)
-		gun:PivotTo(cf * CFrame.new(0, 0, -0.7) * CFrame.Angles(0, math.rad(90), 0))
+		L.mountGun(gun, cf * CFrame.new(0, 0, -0.55), W - 0.5, Hh - 0.15)
 		gun.Name = "Weapon"
 		gun.Parent = m
 	else
@@ -661,7 +656,6 @@ function L.wallBuy(parent: Instance, cf: CFrame, weaponName: string, cost: numbe
 	return m
 end
 
--- Perk machine. cf: ground point, LookVector = the direction the front faces.
 function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, color: Color3, zoneId: string): Model
 	local m = L.model(parent, "Perk_" .. perkType)
 	local body = L.box(m, "Body", cf * CFrame.new(0, 3.9, 0), Vector3.new(4, 7.4, 3), M.Metal, color:Lerp(Color3.new(0, 0, 0), 0.25))
@@ -681,7 +675,6 @@ function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, co
 	return m
 end
 
--- Small tagged interactable (sticky notes, panels, benches...).
 function L.node(parent: Instance, name: string, cf: CFrame, size: Vector3, mat: Enum.Material, color: Color3, tag: string, attrs: { [string]: any }?): BasePart
 	local p = L.box(parent, name, cf, size, mat, color)
 	L.tag(p, tag, attrs)
@@ -694,7 +687,6 @@ function L.stickyNote(parent: Instance, cf: CFrame, tag: string, digitIndex: num
 	return note
 end
 
--- Neon sign board (shop name) mounted on a facade. cf: centre, LookVector out of the facade.
 function L.neonSign(parent: Instance, cf: CFrame, text: string, size: Vector2, color: Color3): BasePart
 	local board = L.box(parent, "Sign_" .. text, cf, Vector3.new(size.X, size.Y, 0.4), M.Metal, Color3.fromRGB(34, 32, 36))
 	L.label(board, Enum.NormalId.Front, text, color)
@@ -708,23 +700,16 @@ function L.neonSign(parent: Instance, cf: CFrame, text: string, size: Vector2, c
 	return board
 end
 
--- Invisible boundary wall (keeps players inside the playable area).
 function L.bound(parent: Instance, a: Vector3, b: Vector3, height: number?)
 	local len = (b - a).Magnitude
 	L.box(parent, "Bound", L.frameAlong(a, b - a) * CFrame.new(len / 2, (height or 40) / 2, 0), Vector3.new(len, height or 40, 2), M.SmoothPlastic, Color3.new(), { Transparency = 1, CanQuery = false })
 end
 
--- ===== Layout helpers =====
-
--- Rotates everything in `model` about the vertical axis through `pivot` (degrees; + = counter-clockwise
--- seen from above, i.e. local +X turns toward -Z). Build axis-aligned around `pivot`, then call this.
 function L.rotate(model: Model, pivot: Vector3, yawDeg: number)
 	model.WorldPivot = CFrame.new(pivot)
 	model:PivotTo(CFrame.new(pivot) * CFrame.Angles(0, math.rad(yawDeg), 0))
 end
 
--- Solid raised ground: retaining-wall body from Y=0 up to `top`, with a walking skin on top.
--- cf: ground-level centre (may include yaw).
 function L.pad(parent: Instance, name: string, cf: CFrame, size: Vector2, top: number, skinMat: Enum.Material?, skinColor: Color3?, bodyMat: Enum.Material?): Model
 	local m = L.model(parent, name)
 	local body = math.max(top - 0.3, 0.1)
@@ -734,15 +719,13 @@ function L.pad(parent: Instance, name: string, cf: CFrame, size: Vector2, top: n
 	return m
 end
 
--- Walkable incline from `low` to `high` (centre points of each end; Y = surface height).
--- Solid down to Y=0 (wedge on top of a foundation block when low.Y > 0).
 function L.ramp(parent: Instance, name: string, low: Vector3, high: Vector3, width: number, mat: Enum.Material?, color: Color3?): Model
 	local m = L.model(parent, name)
 	local flatLow, flatHigh = Vector3.new(low.X, 0, low.Z), Vector3.new(high.X, 0, high.Z)
 	local run = (flatHigh - flatLow).Magnitude
 	local rise = high.Y - low.Y
 	local mid = (flatLow + flatHigh) / 2
-	local facing = CFrame.lookAt(mid, mid + (flatLow - flatHigh)) -- local +Z points at the high end
+	local facing = CFrame.lookAt(mid, mid + (flatLow - flatHigh))
 	local wedge = Instance.new("WedgePart")
 	wedge.Name = "Incline"
 	wedge.Anchored = true
@@ -757,9 +740,6 @@ function L.ramp(parent: Instance, name: string, low: Vector3, high: Vector3, wid
 	return m
 end
 
--- Stone staircase from `low` to `high` (end centres; Y = surface). Every step is solid to Y=0, with
--- stepped cheek walls on both sides. Risers are ~1 stud so players walk up without jumping.
--- cheekSides: which sides get cheek walls ({-1,1} default; -1 = left / +1 = right looking uphill).
 function L.stairs(parent: Instance, name: string, low: Vector3, high: Vector3, width: number, mat: Enum.Material?, color: Color3?, cheekSides: { number }?): Model
 	local m = L.model(parent, name)
 	local flatLow, flatHigh = Vector3.new(low.X, 0, low.Z), Vector3.new(high.X, 0, high.Z)
@@ -767,7 +747,7 @@ function L.stairs(parent: Instance, name: string, low: Vector3, high: Vector3, w
 	local rise = high.Y - low.Y
 	local n = math.max(1, math.ceil(math.abs(rise) / 1))
 	local stepRun = run / n
-	local facing = CFrame.lookAt(flatLow, flatHigh) -- -Z points uphill
+	local facing = CFrame.lookAt(flatLow, flatHigh)
 	for i = 1, n do
 		local y = low.Y + rise * i / n
 		local center = facing * CFrame.new(0, 0, -(i - 0.5) * stepRun)
@@ -779,7 +759,6 @@ function L.stairs(parent: Instance, name: string, low: Vector3, high: Vector3, w
 	return m
 end
 
--- Chain-link fence along a line (visual edge of the playable area).
 function L.fence(parent: Instance, a: Vector3, b: Vector3)
 	local len = (b - a).Magnitude
 	if len < 1 then
@@ -796,9 +775,11 @@ function L.fence(parent: Instance, a: Vector3, b: Vector3)
 	end
 end
 
--- Closed polygon of PlayerBound walls (points: {Vector3} with Y = base height of each vertex).
-function L.boundary(parent: Instance, points: { Vector3 }, height: number?)
+function L.boundary(parent: Instance, points: { Vector3 }, height: number?, openingAt: number?)
 	for i = 1, #points do
+		if i == openingAt then
+			continue
+		end
 		local a, b = points[i], points[i % #points + 1]
 		local base = math.min(a.Y, b.Y)
 		local len = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude
@@ -809,14 +790,10 @@ function L.boundary(parent: Instance, points: { Vector3 }, height: number?)
 	end
 end
 
--- Exterior sign naming a building (matches the tactical map labels).
 function L.nameSign(parent: Instance, cf: CFrame, text: string, width: number, color: Color3?): BasePart
 	return L.neonSign(parent, cf, text, Vector2.new(width, math.clamp(width / 7, 1.6, 3.4)), color or Color3.fromRGB(236, 220, 180))
 end
 
--- Terrain helpers. Smooth terrain renders its surface ~2 studs above a 4-aligned fill boundary
--- (measured: a fill topping out at Y=0 gives a walkable surface at Y=2), so every fill is shifted
--- down by TERRAIN_OFFSET: pass the *surface* height you want and the terrain lands there.
 L.TERRAIN_OFFSET = 2
 function L.terrainBox(minV: Vector3, maxV: Vector3, material: Enum.Material)
 	local shift = Vector3.new(0, L.TERRAIN_OFFSET, 0)
@@ -828,16 +805,11 @@ end
 
 L.M = M
 
--- =====================================================================================
--- Port Saltmarrow additions
--- =====================================================================================
-
-L.QUAY_Y = 4 -- harbour front
-L.ROW_Y = 14 -- Lantern Row terrace
-L.HEAD_Y = 34 -- Beacon Head
+L.QUAY_Y = 4
+L.ROW_Y = 14
+L.HEAD_Y = 34
 L.ZONES = { "1", "2", "3", "4", "5", "6" }
 
--- Harbour-town palette: weathered paint, tarred timber, salt-stained stone.
 L.H = {
 	oxblood = Color3.fromRGB(118, 58, 52),
 	mustard = Color3.fromRGB(176, 146, 78),
@@ -857,10 +829,9 @@ L.H = {
 	brass = Color3.fromRGB(176, 142, 74),
 	roofSlate = Color3.fromRGB(58, 62, 70),
 	roofTile = Color3.fromRGB(112, 66, 54),
-	storm = Color3.fromRGB(120, 220, 235), -- stormglass glow (quest colour)
+	storm = Color3.fromRGB(120, 220, 235),
 }
 
--- Cylinder whose axis runs along cf's Y axis.
 function L.cyl(parent: Instance, name: string, cf: CFrame, diameter: number, length: number, mat: Enum.Material, color: Color3, extra: { [string]: any }?): BasePart
 	local props: { [string]: any } = {
 		Name = name,
@@ -903,14 +874,12 @@ function L.wedge(parent: Instance, name: string, cf: CFrame, size: Vector3, mat:
 	return w
 end
 
--- Pitched (gable) roof. cf: centre of the footprint at eave height, ridge runs along cf's X axis.
--- size: X = length along the ridge, Y = span across it.
 function L.gable(parent: Instance, name: string, cf: CFrame, size: Vector2, pitch: number, mat: Enum.Material?, color: Color3?, overhang: number?): Model
 	local m = L.model(parent, name)
 	local ov = overhang or 1.2
 	local len, span = size.X + ov * 2, size.Y + ov * 2
 	local material, col = mat or M.Slate, color or L.H.roofSlate
-	-- a WedgePart is tall at its local +Z end
+
 	L.wedge(m, "SlopeN", cf * CFrame.new(0, pitch / 2, -span / 4), Vector3.new(len, pitch, span / 2), material, col)
 	L.wedge(m, "SlopeS", cf * CFrame.new(0, pitch / 2, span / 4) * CFrame.Angles(0, math.pi, 0), Vector3.new(len, pitch, span / 2), material, col)
 	L.box(m, "Ridge", cf * CFrame.new(0, pitch + 0.1, 0), Vector3.new(len + 0.4, 0.5, 0.9), M.Metal, L.H.iron)
@@ -929,7 +898,6 @@ function L.chimney(parent: Instance, pos: Vector3, height: number, smoking: bool
 	end
 end
 
--- Post-and-rail railing from a to b (base points). style "wood" (default) or "iron".
 function L.railing(parent: Instance, a: Vector3, b: Vector3, style: string?, height: number?)
 	local len = (b - a).Magnitude
 	if len < 0.5 then
@@ -954,13 +922,11 @@ function L.railing(parent: Instance, a: Vector3, b: Vector3, style: string?, hei
 	end
 end
 
--- Cast-iron mooring bollard.
 function L.bollard(parent: Instance, pos: Vector3)
 	L.cyl(parent, "Bollard", CFrame.new(pos + Vector3.new(0, 1, 0)), 1.5, 2, M.Metal, L.H.iron)
 	L.cyl(parent, "BollardCap", CFrame.new(pos + Vector3.new(0, 2.15, 0)), 2.2, 0.5, M.Metal, L.H.iron)
 end
 
--- Sagging rope between two points (3 straight segments).
 function L.rope(parent: Instance, a: Vector3, b: Vector3, sag: number?, thickness: number?)
 	local s = sag or 1
 	local p1 = a:Lerp(b, 1 / 3) - Vector3.new(0, s, 0)
@@ -972,7 +938,6 @@ function L.rope(parent: Instance, a: Vector3, b: Vector3, sag: number?, thicknes
 	end
 end
 
--- Row of bollards with rope strung between them along a quay edge.
 function L.bollardRow(parent: Instance, a: Vector3, b: Vector3, spacing: number?)
 	local len = (b - a).Magnitude
 	local n = math.max(1, math.round(len / (spacing or 14)))
@@ -987,7 +952,6 @@ function L.bollardRow(parent: Instance, a: Vector3, b: Vector3, spacing: number?
 	end
 end
 
--- Harbour lamp post: iron column with a glazed lantern. shadows: only on hero lamps (cost).
 function L.lantern(parent: Instance, pos: Vector3, shadows: boolean?, height: number?): Model
 	local m = L.model(parent, "Lantern")
 	local h = height or 12
@@ -1006,7 +970,6 @@ function L.lantern(parent: Instance, pos: Vector3, shadows: boolean?, height: nu
 	return m
 end
 
--- Bracket lantern on a facade. cf: wall surface point, LookVector out of the wall.
 function L.wallLamp(parent: Instance, cf: CFrame, color: Color3?)
 	L.box(parent, "LampBracket", cf * CFrame.new(0, 0.6, -0.8), Vector3.new(0.2, 0.2, 1.6), M.Metal, L.H.iron)
 	local glass = L.box(parent, "LampGlass", cf * CFrame.new(0, 0, -1.4), Vector3.new(0.8, 1.1, 0.8), M.Neon, color or L.C.lampWarm, { CanCollide = false })
@@ -1018,7 +981,6 @@ function L.wallLamp(parent: Instance, cf: CFrame, color: Color3?)
 	light.Parent = glass
 end
 
--- One wooden fish crate (banded box). cf = centre of its base.
 function L.crate(parent: Instance, cf: CFrame, size: number?, color: Color3?)
 	local s = size or 3
 	L.box(parent, "Crate", cf * CFrame.new(0, s / 2, 0), Vector3.new(s, s, s), M.WoodPlanks, color or L.C.wood)
@@ -1027,7 +989,6 @@ function L.crate(parent: Instance, cf: CFrame, size: number?, color: Color3?)
 	end
 end
 
--- Loose stack of crates around cf (n crates, pyramid-ish, seeded).
 function L.crates(parent: Instance, cf: CFrame, n: number, size: number?): Model
 	local m = L.model(parent, "CrateStack")
 	local s = size or 3
@@ -1049,7 +1010,6 @@ function L.crates(parent: Instance, cf: CFrame, n: number, size: number?): Model
 	return m
 end
 
--- Cask with iron hoops. cf = centre of its base.
 function L.barrel(parent: Instance, cf: CFrame, color: Color3?)
 	L.cyl(parent, "Barrel", cf * CFrame.new(0, 1.75, 0), 2.6, 3.5, M.WoodPlanks, color or L.C.woodDark)
 	for _, y in { 0.7, 2.8 } do
@@ -1068,7 +1028,6 @@ function L.barrels(parent: Instance, cf: CFrame, n: number): Model
 	return m
 end
 
--- Lobster pot: slatted frame with netting. cf = centre of its base.
 function L.pot(parent: Instance, cf: CFrame)
 	L.box(parent, "PotBase", cf * CFrame.new(0, 0.15, 0), Vector3.new(3, 0.3, 2), M.WoodPlanks, L.H.driftwood)
 	L.box(parent, "PotNet", cf * CFrame.new(0, 0.95, 0), Vector3.new(2.8, 1.3, 1.8), M.DiamondPlate, L.H.net, { Transparency = 0.35 })
@@ -1093,7 +1052,6 @@ function L.ropeCoil(parent: Instance, pos: Vector3)
 	L.cyl(parent, "RopeCoilTop", CFrame.new(pos + Vector3.new(0, 0.8, 0)), 2.1, 0.5, M.Fabric, L.H.rope:Lerp(Color3.new(0, 0, 0), 0.15))
 end
 
--- Heap of fishing net with floats.
 function L.netPile(parent: Instance, pos: Vector3, scale: number?): Model
 	local m = L.model(parent, "NetPile")
 	local s = scale or 1
@@ -1108,7 +1066,6 @@ function L.netPile(parent: Instance, pos: Vector3, scale: number?): Model
 	return m
 end
 
--- Nets hung to dry on a timber rack. a -> b = rack line (base points).
 function L.netRack(parent: Instance, a: Vector3, b: Vector3)
 	local len = (b - a).Magnitude
 	local base = L.frameAlong(a, b - a)
@@ -1124,7 +1081,6 @@ function L.netRack(parent: Instance, a: Vector3, b: Vector3)
 	end
 end
 
--- Timber pier / jetty deck from a to b (centre line, Y = deck surface) on tarred pilings.
 function L.pier(parent: Instance, name: string, a: Vector3, b: Vector3, width: number): Model
 	local m = L.model(parent, name)
 	local len = (b - a).Magnitude
@@ -1153,7 +1109,6 @@ function L.pier(parent: Instance, name: string, a: Vector3, b: Vector3, width: n
 	return m
 end
 
--- Fishing boat. cf: waterline centre, LookVector toward the bow.
 export type BoatOpts = { length: number?, beam: number?, color: Color3?, cabin: boolean?, mast: boolean?, lit: boolean?, name: string? }
 function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	local m = L.model(parent, o.name or "Boat")
@@ -1167,7 +1122,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	L.box(m, "Hull", cf * CFrame.new(0, free - hullH / 2, hullZ), Vector3.new(beam, hullH, hullLen), M.WoodPlanks, col)
 	L.box(m, "BootStripe", cf * CFrame.new(0, 0.3, hullZ), Vector3.new(beam + 0.1, 0.6, hullLen + 0.05), M.WoodPlanks, L.H.oxblood)
 	L.box(m, "Deck", cf * CFrame.new(0, free + 0.05, hullZ), Vector3.new(beam - 0.8, 0.3, hullLen - 0.6), M.WoodPlanks, L.H.deck)
-	-- pointed bow: two plan-view triangles
+
 	local bz = -len / 2 + bow / 2
 	L.wedge(m, "BowPort", cf * CFrame.new(-beam / 4, free - hullH / 2, bz) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(hullH, beam / 2, bow), M.WoodPlanks, col)
 	L.wedge(m, "BowStarboard", cf * CFrame.new(beam / 4, free - hullH / 2, bz) * CFrame.Angles(0, 0, -math.pi / 2), Vector3.new(hullH, beam / 2, bow), M.WoodPlanks, col)
@@ -1204,7 +1159,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	return m
 end
 
--- Small rowing dinghy (decor). cf: centre at ground/waterline, LookVector to the bow.
 function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolean?)
 	local m = L.model(parent, "Dinghy")
 	local col = color or L.H.seaGreen
@@ -1220,7 +1174,6 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 	end
 end
 
--- Market stall with a striped canvas canopy. cf: ground centre, LookVector = customer side.
 function L.stall(parent: Instance, cf: CFrame, color: Color3, goods: Color3?): Model
 	local m = L.model(parent, "Stall")
 	for _, p in { { -4, -2.5 }, { 4, -2.5 }, { -4, 2.5 }, { 4, 2.5 } } do
@@ -1241,14 +1194,12 @@ function L.stall(parent: Instance, cf: CFrame, color: Color3, goods: Color3?): M
 	return m
 end
 
--- Dressing behind a closed shop's glass so it never reads as an empty shell: counter, shelves and a
--- warm interior light. Same `center`/`size`/`front` as the L.shopfront call.
 function L.shopInterior(m: Instance, center: Vector3, size: Vector2, front: string, lit: boolean?)
 	local alongX = front == "N" or front == "S"
 	local outward = ({ N = Vector3.new(0, 0, -1), S = Vector3.new(0, 0, 1), E = Vector3.new(1, 0, 0), W = Vector3.new(-1, 0, 0) })[front]
 	local frontLen = if alongX then size.X else size.Y
 	local depth = if alongX then size.Y else size.X
-	local look = CFrame.lookAt(center, center + outward) -- -Z = toward the street
+	local look = CFrame.lookAt(center, center + outward)
 	L.box(m, "ShopCounter", look * CFrame.new(-frontLen * 0.18, 1.9, -depth * 0.1), Vector3.new(frontLen * 0.4, 3, 2.4), M.WoodPlanks, L.C.woodDark)
 	L.box(m, "ShopCounterTop", look * CFrame.new(-frontLen * 0.18, 3.5, -depth * 0.1), Vector3.new(frontLen * 0.4 + 0.6, 0.3, 3), M.WoodPlanks, L.C.wood)
 	L.box(m, "Till", look * CFrame.new(-frontLen * 0.3, 4.2, -depth * 0.1), Vector3.new(1.6, 1.2, 1.4), M.Metal, L.H.brass)
@@ -1269,7 +1220,6 @@ function L.shopInterior(m: Instance, center: Vector3, size: Vector2, front: stri
 	end
 end
 
--- Hanging trade sign on an iron bracket. cf: wall surface point, LookVector out of the wall.
 function L.hangSign(parent: Instance, cf: CFrame, text: string, color: Color3?)
 	L.box(parent, "SignBracket", cf * CFrame.new(0, 1.6, -2.2), Vector3.new(0.25, 0.25, 4.4), M.Metal, L.H.iron)
 	local board = L.box(parent, "HangSign_" .. text, cf * CFrame.new(0, 0, -2.6), Vector3.new(0.3, 2.6, 3.6), M.WoodPlanks, L.H.tar)
@@ -1277,7 +1227,6 @@ function L.hangSign(parent: Instance, cf: CFrame, text: string, color: Color3?)
 	L.label(board, Enum.NormalId.Right, text, color or L.H.cream, Enum.Font.Antique)
 end
 
--- Painted timber name board on a facade (unlit, period lettering). cf: centre, LookVector out.
 function L.board(parent: Instance, cf: CFrame, text: string, width: number, color: Color3?, back: Color3?): BasePart
 	local h = math.clamp(width / 7, 1.6, 3.2)
 	local b = L.box(parent, "Board_" .. text, cf, Vector3.new(width, h, 0.35), M.WoodPlanks, back or L.H.tar)
@@ -1286,7 +1235,6 @@ function L.board(parent: Instance, cf: CFrame, text: string, width: number, colo
 	return b
 end
 
--- Street name finger-post.
 function L.fingerPost(parent: Instance, pos: Vector3, toward: Vector3, text: string)
 	L.cyl(parent, "PostPole", CFrame.new(pos + Vector3.new(0, 5, 0)), 0.45, 10, M.Metal, L.H.iron)
 	local flat = Vector3.new(toward.X, pos.Y + 9, toward.Z)
@@ -1296,7 +1244,6 @@ function L.fingerPost(parent: Instance, pos: Vector3, toward: Vector3, text: str
 	L.label(arm, Enum.NormalId.Right, text, L.H.tar, Enum.Font.Antique)
 end
 
--- Coastal rocks (irregular slate blocks).
 function L.rocks(parent: Instance, pos: Vector3, n: number, scale: number?)
 	local r = L.rng
 	local s = scale or 1
@@ -1350,8 +1297,6 @@ local function buildBarrier(parent: Instance, name: string, cf: CFrame, width: n
 	return m
 end
 
--- Storm barrier across a gap: tarred timber booms chained between two posts, draped net, hazard lamps
--- and a price/requirement board. cf: centre on the ground, X axis runs across the gap. Tagged BuyableDoor.
 function L.barrier(parent: Instance, name: string, cf: CFrame, width: number, cost: number, fromZone: string, toZone: string, opts: BarrierOpts?): Model
 	local signText = if opts and opts.signText then opts.signText else tostring(cost)
 	local m = buildBarrier(parent, name, cf, width, signText, true)
@@ -1366,7 +1311,6 @@ function L.barrier(parent: Instance, name: string, cf: CFrame, width: number, co
 	return m
 end
 
--- Permanently sealed storm barricade sharing the barrier construction without BuyableDoor tagging.
 function L.sealedBarrier(parent: Instance, name: string, cf: CFrame, width: number, signText: string?): Model
 	return buildBarrier(parent, name, cf, width, signText or "STORM SEALED", false)
 end
@@ -1377,13 +1321,11 @@ local KEY_FOB_COLORS: { [string]: Color3 } = {
 	Key_Lighthouse = L.H.storm,
 }
 
--- Sculpted ObjectiveKey pickup (ornate harbour key or heavy bolt cutters on a glowing brass-rimmed tray).
 function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: string, labelText: string, zoneId: string): Model
 	local m = L.model(parent, name)
 	local host = L.box(m, "PromptHost", cf * CFrame.new(0, 0.7, 0), Vector3.new(2.2, 1.4, 2.2), M.SmoothPlastic, Color3.new(0, 0, 0), { Transparency = 1, CanCollide = false })
 	m.PrimaryPart = host
 
-	-- Brass-rimmed dark wood display tray
 	L.box(m, "Tray", cf * CFrame.new(0, 0.06, 0), Vector3.new(2.0, 0.12, 1.4), M.WoodPlanks, L.C.woodDark, { CanCollide = false })
 	L.box(m, "TrayInlay", cf * CFrame.new(0, 0.125, 0), Vector3.new(1.76, 0.02, 1.16), M.Fabric, L.H.tar, { CanCollide = false })
 	for _, s in { -1, 1 } do
@@ -1391,7 +1333,6 @@ function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: strin
 		L.box(m, "TrayTrim", cf * CFrame.new(s * 1.02, 0.08, 0), Vector3.new(0.06, 0.14, 1.38), M.Metal, L.H.brass, { CanCollide = false })
 	end
 
-	-- Glowing neon rim + PointLight (kept active by INDOOR_LIGHTS)
 	local glow = L.box(m, "GlowRing", cf * CFrame.new(0, 0.02, 0), Vector3.new(2.20, 0.03, 1.60), M.Neon, Color3.fromRGB(255, 212, 84), { CanCollide = false, Transparency = 0.15 })
 	local pl = Instance.new("PointLight")
 	pl.Color = Color3.fromRGB(255, 212, 84)
@@ -1399,7 +1340,6 @@ function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: strin
 	pl.Range = 14
 	pl.Parent = glow
 
-	-- Upright brass label plate (both Front and Back labeled so text is visible from either approach)
 	local plate = L.box(m, "Plate", cf * CFrame.new(0, 0.55, -0.65), Vector3.new(2.0, 0.6, 0.12), M.Metal, L.H.brass, { CanCollide = false })
 	L.label(plate, Enum.NormalId.Front, labelText, L.H.tar, Enum.Font.GothamBlack)
 	L.label(plate, Enum.NormalId.Back, labelText, L.H.tar, Enum.Font.GothamBlack)
@@ -1409,7 +1349,7 @@ function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: strin
 
 	local cz = 0.10
 	if keyId == "Key_Cannery" then
-		-- Heavy Bolt Cutters
+
 		L.box(m, "HandleL", cf * CFrame.new(-0.34, 0.20, cz - 0.14) * CFrame.Angles(0, math.rad(-14), 0), Vector3.new(0.86, 0.11, 0.12), M.SmoothPlastic, L.H.oxblood, { CanCollide = false })
 		L.box(m, "HandleR", cf * CFrame.new(-0.34, 0.20, cz + 0.14) * CFrame.Angles(0, math.rad(14), 0), Vector3.new(0.86, 0.11, 0.12), M.SmoothPlastic, L.H.oxblood, { CanCollide = false })
 		L.box(m, "ShankL", cf * CFrame.new(0.14, 0.20, cz - 0.04) * CFrame.Angles(0, math.rad(-10), 0), Vector3.new(0.24, 0.09, 0.09), M.Metal, L.H.iron, { CanCollide = false })
@@ -1418,7 +1358,7 @@ function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: strin
 		L.box(m, "JawL", cf * CFrame.new(0.50, 0.20, cz - 0.07) * CFrame.Angles(0, math.rad(-14), 0), Vector3.new(0.46, 0.11, 0.11), M.Metal, L.H.iron, { CanCollide = false })
 		L.box(m, "JawR", cf * CFrame.new(0.50, 0.20, cz + 0.07) * CFrame.Angles(0, math.rad(14), 0), Vector3.new(0.46, 0.11, 0.11), M.Metal, L.H.iron, { CanCollide = false })
 	else
-		-- Ornate Harbour Key
+
 		L.cyl(m, "KeyBow", cf * CFrame.new(-0.44, 0.19, cz), 0.56, 0.11, M.Metal, L.H.brass, { CanCollide = false })
 		L.cyl(m, "KeyBowCore", cf * CFrame.new(-0.44, 0.19, cz), 0.26, 0.12, M.Fabric, L.H.tar, { CanCollide = false })
 		L.cyl(m, "KeyCollar", cf * CFrame.new(-0.14, 0.20, cz) * CFrame.Angles(0, 0, math.rad(90)), 0.18, 0.08, M.Metal, L.H.brass, { CanCollide = false })
@@ -1435,7 +1375,6 @@ function L.objectiveKey(parent: Instance, name: string, cf: CFrame, keyId: strin
 	return m
 end
 
--- Zombie spawn for decks and quays: splintered planks, kelp and a wet patch ("they climb from the sea").
 function L.seaSpawn(parent: Instance, name: string, pos: Vector3, zoneId: string): BasePart
 	local r = L.rng
 	L.box(parent, "WetPatch", CFrame.new(pos + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, r:NextNumber(0, 6.28), 0), Vector3.new(7, 0.05, 6), M.Slate, Color3.fromRGB(28, 34, 36), { CanCollide = false, Transparency = 0.25 })
@@ -1450,7 +1389,6 @@ function L.seaSpawn(parent: Instance, name: string, pos: Vector3, zoneId: string
 	return spawn
 end
 
--- Table with two benches for interiors.
 function L.tableSet(parent: Instance, cf: CFrame)
 	L.box(parent, "TableTop", cf * CFrame.new(0, 2.9, 0), Vector3.new(6, 0.4, 3.4), M.WoodPlanks, L.C.wood)
 	for _, p in { { -2.5, -1.2 }, { 2.5, -1.2 }, { -2.5, 1.2 }, { 2.5, 1.2 } } do
@@ -1464,7 +1402,6 @@ function L.tableSet(parent: Instance, cf: CFrame)
 	end
 end
 
--- Hanging lamp for interiors. pos = ceiling point.
 function L.hangLamp(parent: Instance, pos: Vector3, drop: number?, color: Color3?, range: number?)
 	local d = drop or 3
 	L.box(parent, "LampCord", CFrame.new(pos - Vector3.new(0, d / 2, 0)), Vector3.new(0.12, d, 0.12), M.Metal, L.H.iron, { CanCollide = false })
@@ -1478,7 +1415,6 @@ function L.hangLamp(parent: Instance, pos: Vector3, drop: number?, color: Color3
 	pl.Parent = shade
 end
 
--- Dry-stone wall (low, capped). a -> b base points.
 function L.stoneWall(parent: Instance, a: Vector3, b: Vector3, height: number?)
 	local len = (b - a).Magnitude
 	if len < 0.5 then
@@ -1490,14 +1426,6 @@ function L.stoneWall(parent: Instance, a: Vector3, b: Vector3, height: number?)
 	L.box(parent, "StoneCap", base * CFrame.new(len / 2, h + 0.2, 0), Vector3.new(len + 0.3, 0.4, 2), M.Slate, L.H.stoneDark)
 end
 
--- Generic tagged quest/interaction prop helpers reuse L.node.
-
--- =====================================================================================
--- Prop polish (2026-11-16): mesh props replace part-built placeholders. Later definitions win.
--- Synty meshes face -Z (checked in a test gallery), the same way CFrame.lookAt faces.
--- =====================================================================================
-
--- Synty mesh scaled so its bounding box fits inside `fit` (keeps proportions). cf = base centre.
 function L.fitMesh(parent: Instance, pattern: string, cf: CFrame, fit: Vector3, name: string?): MeshPart?
 	local src = L.findSynty(pattern)
 	if not src then
@@ -1507,7 +1435,6 @@ function L.fitMesh(parent: Instance, pattern: string, cf: CFrame, fit: Vector3, 
 	return L.synty(parent, pattern, cf, { scale = k, name = name })
 end
 
--- Spawn markers lie flat: scorch/crack streaks you walk over, not blocks you trip on.
 function L.groundSpawn(parent: Instance, name: string, pos: Vector3, zoneId: string): BasePart
 	local r = L.rng
 	for _ = 1, 6 do
@@ -1529,7 +1456,6 @@ function L.seaSpawn(parent: Instance, name: string, pos: Vector3, zoneId: string
 	return spawn
 end
 
--- Wooden hand cart (mesh) with a load that sits inside it. kind: "fish" | "luggage".
 function L.cart(parent: Instance, cf: CFrame, kind: string): Model
 	local m = L.model(parent, "Cart")
 	local tub = L.synty(m, "Prop_Minecart_02", cf, { scale = 1.1 })
@@ -1546,14 +1472,12 @@ function L.cart(parent: Instance, cf: CFrame, kind: string): Model
 	return m
 end
 
--- Closed-shop dressing with real shop fittings: shelving along the back wall, a counter with a
--- till, a side shelf and a display table by the window, plus a warm ceiling light.
 function L.shopInterior(m: Instance, center: Vector3, size: Vector2, front: string, lit: boolean?)
 	local alongX = front == "N" or front == "S"
 	local outward = ({ N = Vector3.new(0, 0, -1), S = Vector3.new(0, 0, 1), E = Vector3.new(1, 0, 0), W = Vector3.new(-1, 0, 0) })[front]
 	local frontLen = if alongX then size.X else size.Y
 	local depth = if alongX then size.Y else size.X
-	local look = CFrame.lookAt(center, center + outward) -- -Z = toward the street
+	local look = CFrame.lookAt(center, center + outward)
 	local n = math.max(2, math.floor((frontLen - 8) / 9))
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * 9
@@ -1568,7 +1492,6 @@ function L.shopInterior(m: Instance, center: Vector3, size: Vector2, front: stri
 	end
 end
 
--- Coastal rocks: cave-pack rock meshes instead of tilted boxes.
 local ROCKS = { "Env_RockPile_Square_02", "Env_RockPile_Rounded_01", "Env_RockPile_Square_04", "Env_Rock_Flat_03", "Env_RockPile_Pillar_01" }
 function L.rocks(parent: Instance, pos: Vector3, n: number, scale: number?)
 	local r = L.rng
@@ -1584,7 +1507,6 @@ function L.rocks(parent: Instance, pos: Vector3, n: number, scale: number?)
 	end
 end
 
--- Abandoned car in its own paint (a charred shell read as "black cars"); some are on fire.
 function L.wreck(parent: Instance, pattern: string, cf: CFrame, burning: boolean?): Model
 	local m = L.model(parent, "Wreck")
 	local car = L.synty(m, pattern, cf)
@@ -1598,7 +1520,6 @@ function L.wreck(parent: Instance, pattern: string, cf: CFrame, burning: boolean
 	return m
 end
 
--- Lobster pot: a slatted wooden creel (the netted version read as a glass block).
 function L.pot(parent: Instance, cf: CFrame)
 	L.box(parent, "PotBase", cf * CFrame.new(0, 0.15, 0), Vector3.new(3, 0.3, 2), M.WoodPlanks, L.H.driftwood)
 	L.box(parent, "PotCore", cf * CFrame.new(0, 0.9, 0), Vector3.new(2.6, 1.2, 1.6), M.Fabric, L.H.net:Lerp(Color3.new(0, 0, 0), 0.45))
@@ -1611,7 +1532,6 @@ function L.pot(parent: Instance, cf: CFrame)
 	L.box(parent, "PotSlat", cf * CFrame.new(0, 1.66, 0), Vector3.new(3, 0.16, 0.16), M.WoodPlanks, L.H.driftwood)
 end
 
--- Lamp glass: a warm amber pane rather than a blown-out white cube.
 local AMBER = Color3.fromRGB(255, 176, 96)
 local baseLantern, baseWallLamp = L.lantern, L.wallLamp
 function L.lantern(parent: Instance, pos: Vector3, shadows: boolean?, height: number?): Model
@@ -1631,15 +1551,13 @@ function L.wallLamp(parent: Instance, cf: CFrame, color: Color3?)
 	baseWallLamp(parent, cf, color or AMBER)
 end
 
--- Loot / mystery box / ammo nodes: the tagged part stays (invisible, same footprint) and a real
--- chest or crate mesh is shown instead of a plain block.
 local NODE_MESH = { LootChest = "Prop_Chest_03", MysteryBoxSpot = "Prop_Crate_Wood_05", AmmoCache = "Prop_Crate_Metal_01" }
 local baseNode = L.node
 function L.node(parent: Instance, name: string, cf: CFrame, size: Vector3, mat: Enum.Material, color: Color3, tag: string, attrs: { [string]: any }?): BasePart
 	local p = baseNode(parent, name, cf, size, mat, color, tag, attrs)
 	local pattern = NODE_MESH[tag]
 	if pattern then
-		-- turn the mesh so its long side follows the node's long side
+
 		local turn = if size.Z > size.X then CFrame.Angles(0, math.rad(90), 0) else CFrame.new()
 		local long, short = math.max(size.X, size.Z), math.min(size.X, size.Z)
 		local mesh = L.fitMesh(p, pattern, cf * CFrame.new(0, -size.Y / 2, 0) * turn, Vector3.new(long, size.Y * 1.5, short), "Look")
@@ -1656,8 +1574,6 @@ function L.node(parent: Instance, name: string, cf: CFrame, size: Vector3, mat: 
 	return p
 end
 
--- Perk vending machine (2026-11-16 redesign): enamelled cabinet with a lit bottle window, coin
--- panel, delivery hatch and an illuminated marquee. cf: ground point, LookVector = front.
 function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, color: Color3, zoneId: string): Model
 	local m = L.model(parent, "Perk_" .. perkType)
 	local dark = color:Lerp(Color3.new(0, 0, 0), 0.45)
@@ -1668,7 +1584,7 @@ function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, co
 	for _, s in { -1, 1 } do
 		L.box(m, "CornerTrim", cf * CFrame.new(s * 2.05, 4.2, -1.45), Vector3.new(0.18, 7.6, 0.18), M.Metal, chrome)
 	end
-	-- bottle window (left two thirds of the front)
+
 	L.box(m, "WindowBack", cf * CFrame.new(-0.55, 5.4, -1.42), Vector3.new(2.5, 3.6, 0.1), M.Metal, Color3.fromRGB(24, 24, 28))
 	for row = 0, 1 do
 		L.box(m, "Shelf", cf * CFrame.new(-0.55, 4 + row * 1.7, -1.6), Vector3.new(2.4, 0.1, 0.5), M.Metal, chrome)
@@ -1681,16 +1597,16 @@ function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, co
 	for _, f in { { -1.85, 5.4, 0.12, 3.84 }, { 0.75, 5.4, 0.12, 3.84 }, { -0.55, 7.26, 2.72, 0.12 }, { -0.55, 3.54, 2.72, 0.12 } } do
 		L.box(m, "WindowFrame", cf * CFrame.new(f[1], f[2], -1.75), Vector3.new(f[3], f[4], 0.4), M.Metal, chrome)
 	end
-	-- coin panel (right third)
+
 	L.box(m, "CoinPanel", cf * CFrame.new(1.4, 5.4, -1.53), Vector3.new(1, 3.6, 0.08), M.Metal, L.H.brass)
 	L.box(m, "CoinSlot", cf * CFrame.new(1.4, 6.3, -1.58), Vector3.new(0.12, 0.6, 0.04), M.Metal, Color3.fromRGB(16, 16, 18))
 	L.box(m, "Button", cf * CFrame.new(1.4, 5.2, -1.6), Vector3.new(0.5, 0.5, 0.1), M.Neon, color, { CanCollide = false })
 	local price = L.box(m, "PriceTag", cf * CFrame.new(1.4, 4.2, -1.58), Vector3.new(0.9, 0.5, 0.04), M.Metal, L.H.cream)
 	L.label(price, Enum.NormalId.Front, tostring(cost), L.H.tar)
-	-- delivery hatch
+
 	L.box(m, "Hatch", cf * CFrame.new(0, 1.3, -1.52), Vector3.new(2.6, 1, 0.08), M.Metal, Color3.fromRGB(16, 16, 18))
 	L.box(m, "HatchLip", cf * CFrame.new(0, 0.74, -1.62), Vector3.new(2.9, 0.14, 0.3), M.Metal, chrome)
-	-- marquee
+
 	L.box(m, "Crown", cf * CFrame.new(0, 8.15, 0), Vector3.new(4.5, 0.3, 3.3), M.Metal, chrome)
 	local sign = L.box(m, "Marquee", cf * CFrame.new(0, 9.05, -0.9) * CFrame.Angles(math.rad(8), 0, 0), Vector3.new(4.3, 1.5, 0.3), M.Metal, Color3.fromRGB(26, 24, 28))
 	L.label(sign, Enum.NormalId.Front, (string.gsub(perkType, "(%l)(%u)", "%1 %2")), color:Lerp(Color3.new(1, 1, 1), 0.45), Enum.Font.GothamBlack)
@@ -1706,13 +1622,8 @@ function L.perk(parent: Instance, cf: CFrame, perkType: string, cost: number, co
 	return m
 end
 
--- =====================================================================================
--- Boats v2, daytime lamps, net heaps (2026-11-16). Later definitions win.
--- =====================================================================================
+L.DAYTIME = true
 
-L.DAYTIME = true -- street lamps unlit while the sun is up (lighting.luau sets the time)
-
--- Thin board between two points at the same height (gunwales, bow planking).
 local function board(parent: Instance, name: string, a: Vector3, b: Vector3, h: number, t: number, mat: Enum.Material, color: Color3): BasePart
 	return L.box(parent, name, CFrame.lookAt((a + b) / 2, b), Vector3.new(t, h, (b - a).Magnitude + t), mat, color)
 end
@@ -1813,7 +1724,6 @@ function L.wallLamp(parent: Instance, cf: CFrame, color: Color3?)
 	light.Parent = glass
 end
 
--- Heap of folded net (no balls): flattened folds and a rope end.
 function L.netPile(parent: Instance, pos: Vector3, scale: number?): Model
 	local m = L.model(parent, "NetPile")
 	local s = scale or 1
@@ -1828,7 +1738,6 @@ function L.netPile(parent: Instance, pos: Vector3, scale: number?): Model
 	return m
 end
 
--- Nets drying on a rack.
 function L.netRack(parent: Instance, a: Vector3, b: Vector3)
 	local len = (b - a).Magnitude
 	local base = L.frameAlong(a, b - a)
@@ -1839,7 +1748,6 @@ function L.netRack(parent: Instance, a: Vector3, b: Vector3)
 	L.box(parent, "HungNet", base * CFrame.new(len / 2, 4.8, 0), Vector3.new(len - 1, 5.6, 0.15), M.Fabric, L.H.net:Lerp(Color3.new(0, 0, 0), 0.3), { Transparency = 0.25, CanCollide = false })
 end
 
--- Fishing boat. cf: waterline centre, LookVector toward the bow.
 function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	local m = L.model(parent, o.name or "Boat")
 	local len, beam = o.length or 44, o.beam or 14
@@ -1848,22 +1756,22 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	local free, draft = 3.4, 2.6
 	local bow = len * 0.3
 	local hullLen = len - bow
-	local hz = bow / 2 -- hull box centre (local Z, + = aft)
+	local hz = bow / 2
 	local P = function(x: number, y: number, z: number): Vector3
 		return (cf * CFrame.new(x, y, z)).Position
 	end
-	-- hull: box aft of the bow + two plan-view wedges forming the bow
+
 	L.box(m, "Hull", cf * CFrame.new(0, (free - draft) / 2, hz), Vector3.new(beam, free + draft, hullLen), M.WoodPlanks, col)
 	local bz = -len / 2 + bow / 2
 	for _, s in { -1, 1 } do
 		L.wedge(m, "Bow", cf * CFrame.new(s * beam / 4, (free - draft) / 2, bz) * CFrame.Angles(0, 0, s * -math.pi / 2), Vector3.new(free + draft, beam / 2, bow), M.WoodPlanks, col)
 	end
-	-- deck (also over the bow)
+
 	L.box(m, "Deck", cf * CFrame.new(0, free + 0.1, hz), Vector3.new(beam - 0.6, 0.2, hullLen - 0.4), M.WoodPlanks, L.H.deck)
 	for _, s in { -1, 1 } do
 		L.wedge(m, "BowDeck", cf * CFrame.new(s * (beam / 4 - 0.15), free + 0.1, bz + 0.2) * CFrame.Angles(0, 0, s * -math.pi / 2), Vector3.new(0.2, beam / 2 - 0.3, bow - 0.4), M.WoodPlanks, L.H.deck)
 	end
-	-- bulwarks, sheer strake (white band) and rubbing strake, following the bow
+
 	local shoulder, stem, stern = -len / 2 + bow, -len / 2, len / 2
 	for _, s in { -1, 1 } do
 		local sx = s * (beam / 2 - 0.2)
@@ -1874,7 +1782,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		board(m, "SheerBand", P(s * (beam / 2 + 0.05), free - 0.4, stern), P(s * (beam / 2 + 0.05), free - 0.4, shoulder), 0.9, 0.12, M.WoodPlanks, band)
 		board(m, "BowBand", P(s * (beam / 2 + 0.05), free - 0.4, shoulder), P(s * 0.1, free - 0.4, stem), 0.9, 0.12, M.WoodPlanks, band)
 		board(m, "RubRail", P(s * (beam / 2 + 0.15), free - 1.1, stern), P(s * (beam / 2 + 0.15), free - 1.1, shoulder), 0.35, 0.3, M.WoodPlanks, L.H.tar)
-		-- tyre fenders hung over the side
+
 		for _, fz in { -len * 0.05, len * 0.15, len * 0.35 } do
 			L.cyl(m, "TyreFender", cf * CFrame.new(s * (beam / 2 + 0.45), free - 1.6, fz) * CFrame.Angles(0, 0, math.rad(90)), 2, 0.7, M.Fabric, Color3.fromRGB(26, 26, 28))
 			L.rope(m, P(s * (beam / 2), free + 1.9, fz), P(s * (beam / 2 + 0.45), free - 0.7, fz), 0.05, 0.14)
@@ -1884,7 +1792,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	L.box(m, "BootTop", cf * CFrame.new(0, 0.15, hz), Vector3.new(beam + 0.12, 0.5, hullLen + 0.04), M.WoodPlanks, L.H.oxblood)
 	local plate = L.box(m, "NamePlate", cf * CFrame.new(0, free - 0.6, stern + 0.05), Vector3.new(beam * 0.6, 1.1, 0.1), M.WoodPlanks, band)
 	L.label(plate, Enum.NormalId.Back, string.upper(string.gsub(o.name or "", "^[^_]*_", "")), L.H.tar, Enum.Font.Antique)
-	-- wheelhouse with framed windows, door, overhanging roof
+
 	if o.cabin ~= false then
 		local cz = len * 0.1
 		local cw, cl, ch = beam * 0.56, len * 0.2, 5.2
@@ -1892,10 +1800,10 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.box(m, "Wheelhouse", cf * CFrame.new(0, y0 + ch / 2, cz), Vector3.new(cw, ch, cl), M.WoodPlanks, band)
 		L.box(m, "WheelhouseSkirt", cf * CFrame.new(0, y0 + 0.6, cz), Vector3.new(cw + 0.12, 1.2, cl + 0.12), M.WoodPlanks, col)
 		local glass = if o.lit then Color3.fromRGB(240, 196, 120) else Color3.fromRGB(52, 64, 74)
-		for i = -1, 1 do -- front windows
+		for i = -1, 1 do
 			L.box(m, "WindowFront", cf * CFrame.new(i * cw / 3.3, y0 + 3.6, cz - cl / 2 - 0.1), Vector3.new(cw / 3.8, 1.5, 0.1), M.SmoothPlastic, glass, { CanCollide = false })
 		end
-		for _, s in { -1, 1 } do -- side windows + door
+		for _, s in { -1, 1 } do
 			L.box(m, "WindowSide", cf * CFrame.new(s * (cw / 2 + 0.1), y0 + 3.6, cz - cl * 0.22), Vector3.new(0.1, 1.5, cl * 0.32), M.SmoothPlastic, glass, { CanCollide = false })
 			L.box(m, "CabinDoor", cf * CFrame.new(s * (cw / 2 + 0.1), y0 + 2.2, cz + cl * 0.24), Vector3.new(0.1, 4, cl * 0.26), M.WoodPlanks, col)
 		end
@@ -1911,7 +1819,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 			pl.Parent = lamp
 		end
 	end
-	-- mast forward with stays, gantry over the stern
+
 	if o.mast ~= false then
 		local mz = -len * 0.14
 		local top = free + 18
@@ -1930,7 +1838,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.box(m, "GantryBlock", cf * CFrame.new(0, free + 8.2, gz), Vector3.new(0.7, 1, 0.5), M.Metal, L.H.iron)
 		L.rope(m, P(0, top - 0.5, mz), P(0, free + 9, gz), 0.4, 0.12)
 	end
-	-- working deck: net drum on its stand, fish hatch, crates, bollards
+
 	local dz = len * 0.32
 	for _, s in { -1, 1 } do
 		L.box(m, "DrumStand", cf * CFrame.new(s * beam * 0.24, free + 1.2, dz), Vector3.new(0.4, 2.2, 1.2), M.Metal, L.H.iron)
@@ -1948,7 +1856,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	return m
 end
 
--- Helper: solid trapezoid hull slice between station z0 (half-width w0) and z1 (half-width w1).
 function L.hullSlice(parent: Instance, name: string, cf: CFrame, yCenter: number, h: number, z0: number, w0: number, z1: number, w1: number, mat: Enum.Material, col: Color3, extra: { [string]: any }?)
 	local dz = math.abs(z1 - z0)
 	if dz < 0.05 or h < 0.02 then
@@ -1974,7 +1881,6 @@ function L.hullSlice(parent: Instance, name: string, cf: CFrame, yCenter: number
 	end
 end
 
--- Helper: angled hull plank running from a to b with outward normal roll (for flared boat hulls).
 local function hullPlank(parent: Instance, name: string, a: Vector3, b: Vector3, h: number, t: number, flareAngle: number, mat: Enum.Material, col: Color3)
 	local d = b - a
 	local len = d.Magnitude
@@ -1984,8 +1890,6 @@ local function hullPlank(parent: Instance, name: string, a: Vector3, b: Vector3,
 	L.box(parent, name, CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, 0, flareAngle), Vector3.new(t, h, len + 0.14), mat, col)
 end
 
--- Clinker-style curved rowing dinghy (7 hull stations, flared strakes, ribs, knees, oars).
--- cf: centre at ground/waterline, LookVector to the bow (-Z).
 function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolean?)
 	local m = L.model(parent, "Dinghy")
 	local col = color or L.H.seaGreen
@@ -2004,7 +1908,6 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 		{ z = 4.5, w = 1.72, y = 1.78 },
 	}
 
-	-- Solid curved bottom, inner floor & grating slats
 	for i = 1, #stations - 1 do
 		local a, b = stations[i], stations[i + 1]
 		L.hullSlice(m, "Bottom", cf, 0.28, 0.42, a.z, a.w * 0.56, b.z, b.w * 0.56, M.WoodPlanks, darkCol)
@@ -2014,7 +1917,6 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 		L.box(m, "FloorSlat", cf * CFrame.new(0, 0.65, z), Vector3.new(2.1, 0.08, 0.45), M.WoodPlanks, L.H.driftwood, { CanCollide = false })
 	end
 
-	-- Overlapping clinker strakes & curved gunwales along port and starboard
 	for _, s in { -1, 1 } do
 		for i = 1, #stations - 1 do
 			local a, b = stations[i], stations[i + 1]
@@ -2030,7 +1932,6 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 		end
 	end
 
-	-- Internal curved ribs
 	for _, st in { stations[3], stations[4], stations[5], stations[6] } do
 		L.box(m, "FloorRib", cf * CFrame.new(0, 0.68, st.z), Vector3.new(st.w * 1.15, 0.16, 0.22), M.WoodPlanks, L.H.driftwood, { CanCollide = false })
 		for _, s in { -1, 1 } do
@@ -2038,14 +1939,12 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 		end
 	end
 
-	-- Raked curved stem, keel batten, and sloped transom
 	L.rod(m, "Keel", P(0, 0.12, -4.4), P(0, 0.12, 4.5), 0.3, M.WoodPlanks, L.H.tar)
 	L.rod(m, "StemLower", P(0, 0.15, -4.45), P(0, 1.15, -4.72), 0.34, M.WoodPlanks, L.H.driftwood)
 	L.rod(m, "StemUpper", P(0, 1.15, -4.72), P(0, 2.22, -4.88), 0.34, M.WoodPlanks, L.H.driftwood)
 	L.box(m, "Transom", cf * CFrame.new(0, 1.02, 4.48) * CFrame.Angles(math.rad(-10), 0, 0), Vector3.new(3.46, 1.55, 0.28), M.WoodPlanks, col)
 	L.box(m, "TransomCap", cf * CFrame.new(0, 1.82, 4.62), Vector3.new(3.6, 0.2, 0.38), M.WoodPlanks, L.H.driftwood)
 
-	-- Thwarts, breasthook & brass rowlocks
 	L.hullSlice(m, "Breasthook", cf, 1.45, 0.18, -4.3, 0.25, -3.2, 1.0, M.WoodPlanks, L.H.driftwood)
 	for _, tz in { { -1.3, 3.6 }, { 1.1, 4.2 }, { 3.5, 3.5 } } do
 		L.box(m, "Thwart", cf * CFrame.new(0, 1.28, tz[1]), Vector3.new(tz[2], 0.18, 0.85), M.WoodPlanks, L.H.driftwood)
@@ -2065,18 +1964,11 @@ function L.dinghy(parent: Instance, cf: CFrame, color: Color3?, upturned: boolea
 	end
 end
 
--- =====================================================================================
--- Daylight lights pass, interior finishing, curved boats (2026-11-16). Later definitions win.
--- =====================================================================================
-
--- Cylinder between two points (rails, cappings, rubbing strakes): rounds off boxy edges.
 function L.rod(parent: Instance, name: string, a: Vector3, b: Vector3, d: number, mat: Enum.Material, color: Color3): BasePart
 	local len = (b - a).Magnitude
 	return L.cyl(parent, name, CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(math.rad(90), 0, 0), d, len + d * 0.4, mat, color)
 end
 
--- Daytime: only lights that are built for indoors or beacon cores stay on; outdoor lights are
--- switched off so sun shadows stay crisp while caged lantern panes & inner wicks stay visible.
 local INDOOR_LIGHTS = {
 	LampShade = true,
 	RangeFire = true,
@@ -2108,8 +2000,6 @@ function L.daylight(root: Instance)
 	return off, kept
 end
 
--- Interior finishing for every building: panelled wainscot (with vertical stiles and cap rail)
--- on ground & upper floors, plus beamed ceiling with corbel knees under the roof.
 local buildingV1 = L.building
 function L.building(parent: Instance, o: BuildingOpts): Model
 	local m = buildingV1(parent, o)
@@ -2171,7 +2061,6 @@ function L.building(parent: Instance, o: BuildingOpts): Model
 		addWainscotLayer(y + fy + 0.3, true)
 	end
 
-	-- ceiling beams with timber corbel knees across the short span
 	if not o.noRoof and H <= 22 then
 		local alongX = w <= d
 		local span, long = if alongX then w else d, if alongX then d else w
@@ -2196,13 +2085,11 @@ function L.building(parent: Instance, o: BuildingOpts): Model
 	return m
 end
 
--- Rug with a border. cf: floor point (top of the floor).
 function L.rug(parent: Instance, cf: CFrame, size: Vector2, color: Color3)
 	L.box(parent, "RugBorder", cf * CFrame.new(0, 0.04, 0), Vector3.new(size.X, 0.06, size.Y), M.Fabric, color:Lerp(Color3.new(0, 0, 0), 0.35), { CanCollide = false })
 	L.box(parent, "Rug", cf * CFrame.new(0, 0.07, 0), Vector3.new(size.X - 1, 0.06, size.Y - 1), M.Fabric, color, { CanCollide = false })
 end
 
--- Framed nautical picture on an interior wall (cf LookVector points into room).
 function L.wallPicture(parent: Instance, cf: CFrame, w: number, h: number, artColor: Color3?)
 	L.box(parent, "PictureFrame", cf * CFrame.new(0, 0, -0.08), Vector3.new(w, h, 0.16), M.WoodPlanks, L.C.woodDark, { CanCollide = false })
 	L.box(parent, "PictureCanvas", cf * CFrame.new(0, 0, -0.14), Vector3.new(w - 0.5, h - 0.5, 0.08), M.Fabric, artColor or L.H.slateBlue, { CanCollide = false })
@@ -2210,7 +2097,6 @@ function L.wallPicture(parent: Instance, cf: CFrame, w: number, h: number, artCo
 	L.box(parent, "PicturePlaque", cf * CFrame.new(0, -h / 2 + 0.15, -0.18), Vector3.new(math.min(1.4, w * 0.4), 0.18, 0.05), M.Metal, L.H.brass, { CanCollide = false })
 end
 
--- Timber rod + gathered pleated side curtains inside a window.
 function L.curtains(parent: Instance, cf: CFrame, w: number, h: number, color: Color3?)
 	local col = color or L.H.oxblood
 	local rodY = h / 2 + 0.45
@@ -2221,7 +2107,6 @@ function L.curtains(parent: Instance, cf: CFrame, w: number, h: number, color: C
 	end
 end
 
--- Actual top surface Y on `target` at world (x, z), falling back to `fallbackY` if missed.
 function L.surfaceY(target: BasePart?, x: number, z: number, fallbackY: number): number
 	if not target then
 		return fallbackY
@@ -2234,7 +2119,6 @@ function L.surfaceY(target: BasePart?, x: number, z: number, fallbackY: number):
 	return if hit then hit.Position.Y else fallbackY
 end
 
--- Pewter-rimmed oak tankard with brass hoops, handle, and foam head. cf: base centre.
 function L.tankard(parent: Instance, cf: CFrame): Model
 	local m = L.model(parent, "Tankard")
 	m.PrimaryPart = L.box(m, "TankardFoot", cf * CFrame.new(0, 0.02, 0), Vector3.new(0.24, 0.04, 0.24), M.Metal, L.H.brass, { CanCollide = false })
@@ -2250,7 +2134,6 @@ function L.tankard(parent: Instance, cf: CFrame): Model
 	return m
 end
 
--- Ceramic plate with rim band and light supper fare. cf: base centre.
 function L.plate(parent: Instance, cf: CFrame, withFood: boolean?): Model
 	local m = L.model(parent, "Plate")
 	m.PrimaryPart = L.box(m, "PlateCenter", cf * CFrame.new(0, 0.03, 0), Vector3.new(0.4, 0.06, 0.4), M.SmoothPlastic, L.H.cream, { CanCollide = false })
@@ -2264,7 +2147,6 @@ function L.plate(parent: Instance, cf: CFrame, withFood: boolean?): Model
 	return m
 end
 
--- Populate a shelf or counter surface with small Synty props (books, jars, bottles, candles).
 local CLUTTER = { "Item_BookPile_01", "Item_Jar_01", "Item_Potion_02", "Item_Book_01", "Item_Jar_02", "Prop_Candle_01", "Item_Potion_06" }
 function L.shelfClutter(parent: Instance, cf: CFrame, len: number)
 	local n = math.max(2, math.floor(len / 1.8))
@@ -2277,7 +2159,6 @@ function L.shelfClutter(parent: Instance, cf: CFrame, len: number)
 	end
 end
 
--- Table with benches: wood meshes, candle, tankards, and plate seated flush on actual plank top.
 function L.tableSet(parent: Instance, cf: CFrame)
 	local tbl = L.fitMesh(parent, "Prop_Table_01", cf, Vector3.new(6.4, 3, 3.6), "Table")
 	local topH = if tbl then tbl.Size.Y else 2.05
@@ -2291,7 +2172,7 @@ function L.tableSet(parent: Instance, cf: CFrame)
 	for _, z in { -2.8, 2.8 } do
 		L.fitMesh(parent, "Prop_Bench_01", CFrame.lookAt(cf.Position + cf.LookVector * -z, cf.Position), Vector3.new(5.6, 2.2, 1.8), "Bench")
 	end
-	-- offset slightly off z=0 center plank seam so raycasts always hit the tabletop
+
 	local candle = L.fitMesh(parent, "Prop_Candle_01", onTop(0.15, 0.28), Vector3.new(0.6, 0.9, 0.6), "Candle")
 	if candle then
 		candle.CanCollide = false
@@ -2302,9 +2183,6 @@ function L.tableSet(parent: Instance, cf: CFrame)
 	L.plate(parent, onTop(-0.85, 0.45))
 end
 
--- Fishing boat v4: 10-station curved flared hull, raked stem, rounded stern counter,
--- raked-windscreen wheelhouse with interior helm/binnacle/radar, A-frame trawl gallows.
--- cf: waterline centre, LookVector toward the bow (-Z).
 function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	local m = L.model(parent, o.name or "Boat")
 	local len, beam = o.length or 44, o.beam or 14
@@ -2346,7 +2224,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		})
 	end
 
-	-- Solid core hull & deck slabs across stations
 	for i = 1, #stations - 1 do
 		local a, b = stations[i], stations[i + 1]
 		local avgSheer = (a.sheer + b.sheer) / 2
@@ -2356,7 +2233,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.hullSlice(m, "Hull", cf, hullY, hullH, a.z, a.w * 0.94, b.z, b.w * 0.94, M.WoodPlanks, col)
 		L.hullSlice(m, "BootTop", cf, 0.15, 0.55, a.z, a.w * 0.96 + 0.08, b.z, b.w * 0.96 + 0.08, M.WoodPlanks, L.H.oxblood)
 		if a.t < 0.28 then
-			-- Raised whaleback foredeck following bow sheer
+
 			local fy = free + 0.55 + avgSheer * 0.65
 			L.hullSlice(m, "ForeDeck", cf, fy, 0.35, a.z, a.w + a.flare * 0.5 - 0.2, b.z, b.w + b.flare * 0.5 - 0.2, M.WoodPlanks, L.H.deck)
 		else
@@ -2364,7 +2241,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		end
 	end
 
-	-- Flared curved topside planks, lower bilge strakes, bulwarks, sheer band, capping & stanchions
 	for _, s in { -1, 1 } do
 		for i = 1, #stations - 1 do
 			local a, b = stations[i], stations[i + 1]
@@ -2386,14 +2262,12 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		end
 	end
 
-	-- Rounded stern transom counter + capping + nameplate
 	local stn = stations[#stations]
 	L.cyl(m, "HullStern", cf * CFrame.new(0, (free - draft) / 2, stn.z - stn.w * 0.25), stn.w * 2, free + draft, M.WoodPlanks, col)
 	L.cyl(m, "DeckStern", cf * CFrame.new(0, free + 0.05, stn.z - stn.w * 0.25), stn.w * 2 - 0.5, 0.3, M.WoodPlanks, L.H.deck)
 	L.box(m, "SternBulwark", cf * CFrame.new(0, free + stn.sheer + 0.9, stn.z + stn.w * 0.72), Vector3.new(stn.w * 1.4, 1.85, 0.38), M.WoodPlanks, col)
 	L.rod(m, "SternCapping", P(-stn.w * 0.7, free + stn.sheer + 1.82, stn.z + stn.w * 0.72), P(stn.w * 0.7, free + stn.sheer + 1.82, stn.z + stn.w * 0.72), 0.48, M.WoodPlanks, L.H.driftwood)
 
-	-- Raked 3-segment curved stem post + keel + bow forefoot
 	L.rod(m, "Keel", P(0, -draft - 0.1, stem + 1.4), P(0, -draft - 0.1, stern - 1), 0.65, M.WoodPlanks, L.H.tar)
 	L.rod(m, "StemA", P(0, -draft, stem + 1.3), P(0, 0.2, stem + 0.35), 0.68, M.WoodPlanks, L.H.tar)
 	L.rod(m, "StemB", P(0, 0.2, stem + 0.35), P(0, free + 1.3, stem - 0.35), 0.64, M.WoodPlanks, L.H.tar)
@@ -2409,7 +2283,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.label(plate, Enum.NormalId.Front, string.upper((string.gsub(o.name or "", "^[^_]*_", ""))), L.H.tar, Enum.Font.Antique)
 	end
 
-	-- Detailed Wheelhouse: raked windscreen + mullions + visor + nav lights + helm + radar
 	if o.cabin ~= false then
 		local cz = len * 0.06
 		local cw, cl, ch = beam * 0.54, len * 0.21, 5.4
@@ -2420,12 +2293,12 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 			L.box(m, "WheelhouseSide", cf * CFrame.new(s * (cw / 2 - 0.25), y0 + ch / 2, cz + cl * 0.05), Vector3.new(0.5, ch, cl * 0.9), M.WoodPlanks, band)
 			L.box(m, "CabinDoor", cf * CFrame.new(s * (cw / 2 + 0.06), y0 + 2.3, cz + cl * 0.18), Vector3.new(0.14, 4.2, cl * 0.26), M.WoodPlanks, col)
 			L.cyl(m, "DoorPorthole", cf * CFrame.new(s * (cw / 2 + 0.15), y0 + 3.4, cz + cl * 0.18) * CFrame.Angles(0, 0, math.rad(90)), 0.75, 0.14, M.Metal, L.H.brass, { CanCollide = false })
-			-- Port red / Starboard green nav light boxes
+
 			local navCol = if s < 0 then Color3.fromRGB(220, 60, 50) else Color3.fromRGB(60, 210, 110)
 			L.box(m, "NavLightBox", cf * CFrame.new(s * (cw / 2 + 0.32), y0 + ch - 0.4, cz - cl * 0.12), Vector3.new(0.45, 0.65, 0.9), M.Metal, L.H.iron)
 			L.box(m, "NavLightLens", cf * CFrame.new(s * (cw / 2 + 0.35), y0 + ch - 0.4, cz - cl * 0.45), Vector3.new(0.28, 0.4, 0.35), M.Neon, navCol, { CanCollide = false })
 		end
-		-- Raked forward bridge front with 3 framed windows
+
 		local frontAngle = CFrame.Angles(math.rad(-10), 0, 0)
 		local fcf = cf * CFrame.new(0, y0 + ch / 2, cz - cl / 2) * frontAngle
 		L.box(m, "WheelhouseFrontLow", fcf * CFrame.new(0, -ch * 0.22, 0), Vector3.new(cw, ch * 0.56, 0.45), M.WoodPlanks, band)
@@ -2435,7 +2308,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		for _, mx in { -cw * 0.26, 0, cw * 0.26 } do
 			L.box(m, "WindscreenMullion", fcf * CFrame.new(mx, ch * 0.16, -0.02), Vector3.new(0.2, 1.7, 0.3), M.WoodPlanks, L.H.driftwood, { CanCollide = false })
 		end
-		-- Sun-visor brow + overhanging roof + radar + searchlight + exhaust stack
+
 		L.box(m, "BridgeVisor", cf * CFrame.new(0, y0 + ch - 0.1, cz - cl / 2 - 0.8) * CFrame.Angles(math.rad(-14), 0, 0), Vector3.new(cw + 0.8, 0.2, 1.3), M.WoodPlanks, col)
 		L.box(m, "Roof", cf * CFrame.new(0, y0 + ch + 0.2, cz), Vector3.new(cw + 1.1, 0.35, cl + 1.2), M.WoodPlanks, col)
 		L.box(m, "RoofUpper", cf * CFrame.new(0, y0 + ch + 0.45, cz), Vector3.new(cw + 0.3, 0.25, cl + 0.4), M.WoodPlanks, L.H.tar)
@@ -2445,7 +2318,7 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.cyl(m, "Exhaust", cf * CFrame.new(cw / 2 - 0.9, y0 + ch + 1.8, cz + cl / 2 - 0.8), 0.65, 3.2, M.Metal, L.H.iron)
 		L.cyl(m, "ExhaustRing", cf * CFrame.new(cw / 2 - 0.9, y0 + ch + 3.4, cz + cl / 2 - 0.8), 0.85, 0.28, M.Metal, L.H.brass)
 		L.cyl(m, "Lifebuoy", cf * CFrame.new(0, y0 + 2.8, cz + cl / 2 + 0.22) * CFrame.Angles(math.rad(90), 0, 0), 2.2, 0.4, M.Plastic, L.H.buoy)
-		-- Interior helm wheel & binnacle compass
+
 		L.fitMesh(m, "Veh_Steering_Wheel_01", cf * CFrame.new(0, y0 + 3.2, cz - cl * 0.28) * CFrame.Angles(math.rad(-25), 0, 0), Vector3.new(1.8, 1.8, 1.8), "Helm")
 		L.cyl(m, "Binnacle", cf * CFrame.new(0.8, y0 + 2.0, cz - cl * 0.32), 0.55, 2.2, M.Metal, L.H.brass, { CanCollide = false })
 		if o.lit then
@@ -2458,7 +2331,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		end
 	end
 
-	-- Forward mast, boom derrick, stays, and stern A-frame trawl gallows
 	if o.mast ~= false then
 		local mz = -len * 0.16
 		local top = free + 18.5
@@ -2484,7 +2356,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 		L.rope(m, P(0, top - 0.5, mz), P(0, free + 8.8, gz + 1.6), 0.4, 0.12)
 	end
 
-	-- Foredeck windlass, trawl winch & net drum, fish hatch, fish crates
 	L.cyl(m, "BowWindlass", cf * CFrame.new(0, free + 1.9, -len * 0.34) * CFrame.Angles(0, 0, math.rad(90)), 1.5, 3.2, M.Metal, L.H.iron)
 	local dz = stern - R * 0.65
 	for _, s in { -1, 1 } do
@@ -2499,10 +2370,6 @@ function L.boat(parent: Instance, o: BoatOpts, cf: CFrame): Model
 	return m
 end
 
--- =====================================================================================
--- Sculpted Fish, Crabs, Market Stalls, & Synty Crates/Barrels (2026-11-16). Later definitions win.
--- =====================================================================================
-
 local function ellipsoid(parent: Instance, name: string, cf: CFrame, size: Vector3, mat: Enum.Material, color: Color3, extra: { [string]: any }?): BasePart
 	local p = L.box(parent, name, cf, size, mat, color, extra)
 	local sm = Instance.new("SpecialMesh")
@@ -2511,7 +2378,6 @@ local function ellipsoid(parent: Instance, name: string, cf: CFrame, size: Vecto
 	return p
 end
 
--- Sculpted multi-part fish: head faces -Z, tail +Z, dorsal +Y. CanCollide = false.
 function L.fish(parent: Instance, cf: CFrame, len: number?, speciesColor: Color3?): Model
 	local l = len or 2.0
 	local col = speciesColor or Color3.fromRGB(132, 152, 168)
@@ -2525,20 +2391,17 @@ function L.fish(parent: Instance, cf: CFrame, len: number?, speciesColor: Color3
 	ellipsoid(m, "Belly", cf * CFrame.new(0, -0.045 * l, -0.04 * l), Vector3.new(0.18 * l, 0.19 * l, 0.54 * l), M.SmoothPlastic, bellyCol, { CanCollide = false })
 	ellipsoid(m, "BackRidge", cf * CFrame.new(0, 0.075 * l, -0.02 * l), Vector3.new(0.13 * l, 0.13 * l, 0.52 * l), M.SmoothPlastic, backCol, { CanCollide = false })
 
-	-- Snout upper/lower wedges tapering cleanly to the nose at -Z
 	local snoutUp = L.wedge(m, "SnoutUpper", cf * CFrame.new(0, 0.035 * l, -0.35 * l), Vector3.new(0.14 * l, 0.11 * l, 0.20 * l), M.SmoothPlastic, backCol:Lerp(col, 0.5))
 	snoutUp.CanCollide = false
 	local snoutLow = L.wedge(m, "SnoutLower", cf * CFrame.new(0, -0.035 * l, -0.35 * l) * CFrame.Angles(0, 0, math.rad(180)), Vector3.new(0.13 * l, 0.09 * l, 0.19 * l), M.SmoothPlastic, bellyCol)
 	snoutLow.CanCollide = false
 
-	-- Tail peduncle + forked V-tail fins
 	L.box(m, "TailPeduncle", cf * CFrame.new(0, 0, 0.29 * l), Vector3.new(0.08 * l, 0.11 * l, 0.18 * l), M.SmoothPlastic, col, { CanCollide = false })
 	for _, s in { -1, 1 } do
 		local tf = L.wedge(m, "TailFin", cf * CFrame.new(0, s * 0.07 * l, 0.42 * l) * CFrame.Angles(s * math.rad(-26), 0, if s < 0 then math.rad(180) else 0), Vector3.new(0.025 * l, 0.075 * l, 0.20 * l), M.SmoothPlastic, finCol)
 		tf.CanCollide = false
 	end
 
-	-- Dorsal fin, side pectoral fins, gill slits, and eyes
 	local dorsal = L.wedge(m, "DorsalFin", cf * CFrame.new(0, 0.155 * l, 0.03 * l), Vector3.new(0.025 * l, 0.105 * l, 0.22 * l), M.SmoothPlastic, finCol)
 	dorsal.CanCollide = false
 	for _, s in { -1, 1 } do
@@ -2550,7 +2413,6 @@ function L.fish(parent: Instance, cf: CFrame, len: number?, speciesColor: Color3
 	return m
 end
 
--- Sculpted crab with carapace, eye stalks, twin pincer claws, and 6 jointed legs. cf: base centre.
 function L.crab(parent: Instance, cf: CFrame, scale: number?): Model
 	local s = scale or 1.0
 	local shellCol = Color3.fromRGB(166, 66, 44)
@@ -2563,10 +2425,10 @@ function L.crab(parent: Instance, cf: CFrame, scale: number?): Model
 	for _, side in { -1, 1 } do
 		L.box(m, "EyeStalk", cf * CFrame.new(side * 0.16 * s, 0.26 * s, -0.40 * s), Vector3.new(0.05 * s, 0.12 * s, 0.05 * s), M.SmoothPlastic, darkCol, { CanCollide = false })
 		ellipsoid(m, "Eye", cf * CFrame.new(side * 0.16 * s, 0.33 * s, -0.42 * s), Vector3.one * (0.08 * s), M.SmoothPlastic, Color3.fromRGB(20, 20, 22), { CanCollide = false })
-		-- Front pincers
+
 		L.box(m, "ClawArm", cf * CFrame.new(side * 0.44 * s, 0.16 * s, -0.34 * s) * CFrame.Angles(0, -side * 0.45, 0), Vector3.new(0.14 * s, 0.12 * s, 0.36 * s), M.SmoothPlastic, clawCol, { CanCollide = false })
 		ellipsoid(m, "Pincer", cf * CFrame.new(side * 0.38 * s, 0.18 * s, -0.58 * s) * CFrame.Angles(0, side * 0.4, 0), Vector3.new(0.22 * s, 0.16 * s, 0.32 * s), M.SmoothPlastic, clawCol, { CanCollide = false })
-		-- 3 jointed walking legs per side touching ground
+
 		for i, zOff in { -0.06, 0.12, 0.30 } do
 			local legAngle = (i - 2) * 0.24
 			L.box(m, "LegUpper", cf * CFrame.new(side * 0.56 * s, 0.14 * s, zOff * s) * CFrame.Angles(0, -side * legAngle, -side * 0.35), Vector3.new(0.38 * s, 0.07 * s, 0.08 * s), M.SmoothPlastic, darkCol, { CanCollide = false })
@@ -2583,23 +2445,22 @@ local FISH_SPECIES = {
 	kippers = { Color3.fromRGB(156, 104, 52), Color3.fromRGB(138, 88, 42) },
 }
 
--- Slatted wooden fishmonger tray packed with irregular crushed ice and 4-5 angled sculpted fish/crabs. cf: base centre.
 function L.fishTray(parent: Instance, cf: CFrame, variety: string?): Model
 	local m = L.model(parent, "FishTray")
 	local r = L.rng
-	-- Slatted bottom planks (rest at cf.Y)
+
 	for i = -1, 1 do
 		local slat = L.box(m, "TraySlat", cf * CFrame.new(i * 0.72, 0.04, 0), Vector3.new(0.62, 0.08, 2.56), M.WoodPlanks, L.H.driftwood)
 		if i == 0 then
 			m.PrimaryPart = slat
 		end
 	end
-	-- Tray rim rails
+
 	for _, s in { -1, 1 } do
 		L.box(m, "TraySide", cf * CFrame.new(s * 1.12, 0.22, 0), Vector3.new(0.12, 0.38, 2.72), M.WoodPlanks, L.C.woodDark)
 		L.box(m, "TrayEnd", cf * CFrame.new(0, 0.22, s * 1.30), Vector3.new(2.36, 0.38, 0.12), M.WoodPlanks, L.C.woodDark)
 	end
-	-- Mounded irregular crushed ice chunks
+
 	L.box(m, "IceBed", cf * CFrame.new(0, 0.20, 0), Vector3.new(2.08, 0.22, 2.42), M.Ice, Color3.fromRGB(210, 230, 238), { CanCollide = false })
 	for i = 1, 8 do
 		local ix = r:NextNumber(-0.75, 0.75)
@@ -2623,7 +2484,6 @@ function L.fishTray(parent: Instance, cf: CFrame, variety: string?): Model
 	return m
 end
 
--- Synty bevelled wooden crates (Prop_Crate_Wood_01..04) with fallback. cf: centre of base.
 local CRATE_MESHES = { "Prop_Crate_Wood_01", "Prop_Crate_Wood_02", "Prop_Crate_Wood_03", "Prop_Crate_Wood_04" }
 function L.crate(parent: Instance, cf: CFrame, size: number?, color: Color3?)
 	local s = size or 3
@@ -2641,7 +2501,6 @@ function L.crate(parent: Instance, cf: CFrame, size: number?, color: Color3?)
 	end
 end
 
--- Synty hooped oak barrels (Prop_Barrel_01/02) with fallback. cf: centre of base.
 function L.barrel(parent: Instance, cf: CFrame, color: Color3?)
 	local useTilt = L.rng:NextNumber() < 0.22
 	local pat = if useTilt then "Prop_Barrel_02" else "Prop_Barrel_01"
@@ -2659,7 +2518,6 @@ function L.barrel(parent: Instance, cf: CFrame, color: Color3?)
 	end
 end
 
--- Market stall with striped canvas canopy, fish trays, brass scales, preserve jars, bread loaves & crates.
 function L.stall(parent: Instance, cf: CFrame, color: Color3, goods: Color3?): Model
 	local m = L.model(parent, "Stall")
 	for _, p in { { -4, -2.5 }, { 4, -2.5 }, { -4, 2.5 }, { 4, 2.5 } } do
@@ -2678,7 +2536,7 @@ function L.stall(parent: Instance, cf: CFrame, color: Color3, goods: Color3?): M
 		local v2 = varieties[L.rng:NextInteger(1, #varieties)]
 		L.fishTray(m, cf * CFrame.new(0.25, topY, -1.6) * CFrame.Angles(0, -0.05, 0), v2)
 	else
-		-- Wooden baker's tray with golden crusted loaves
+
 		L.box(m, "LoafTray", cf * CFrame.new(0.25, topY + 0.05, -1.6), Vector3.new(2.2, 0.1, 2.5), M.WoodPlanks, L.H.driftwood)
 		for _, lx in { -0.48, 0.48 } do
 			for _, lz in { -0.58, 0.45 } do

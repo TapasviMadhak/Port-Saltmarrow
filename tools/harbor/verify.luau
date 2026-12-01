@@ -1,6 +1,4 @@
--- Map verification for workspace.SaltmarrowMap: tag/attribute completeness, per-zone spawns, the zone
--- graph, tier heights, every spawn standing on something, and instance counts per zone.
--- Run: node tools/run-luau.mjs tools/harbor/verify.luau
+
 local CollectionService = game:GetService("CollectionService")
 local root = workspace:FindFirstChild("SaltmarrowMap")
 assert(root, "SaltmarrowMap missing")
@@ -24,20 +22,18 @@ local REQUIRED = {
 	BuyableDoor = { "Cost", "FromZone", "ToZone" },
 	WallBuy = { "WeaponName", "Cost" },
 	PerkMachine = { "PerkType", "Cost" },
-	UpgradeStation = { "Cost" },
 	Barricade = { "ZoneId", "MaxPlanks" },
 	CodeClue = { "DigitIndex" },
 	QuestPart = { "PartId" },
 	LampFuse = { "Index" },
 	FuseSocket = { "Index" },
-	ExfilPoint = { "Cost" },
 	ObjectiveKey = { "KeyId", "ZoneId" },
 	MedSupply = { "Kind", "ZoneId" },
 }
 local ALL_TAGS = {
 	"ZombieSpawn", "Barricade", "BuyableDoor", "WallBuy", "PerkMachine", "MysteryBoxSpot", "UpgradeStation",
 	"PowerSwitch", "AmmoCache", "LootChest", "CodeClue", "Keypad", "StrongroomDoor", "QuestPart", "WeaponBench",
-	"LampFuse", "FuseSocket", "LampSwitch", "BeaconLamp", "ExfilPoint", "LoreNote", "PlayerBound", "ObjectiveKey", "MedSupply", "LobbySpawn", "LobbyBoarding", "LobbyBell",
+	"LampFuse", "FuseSocket", "LampSwitch", "BeaconLamp", "ExfilPoint", "ExfilGate", "LoreNote", "PlayerBound", "ObjectiveKey", "MedSupply", "LobbySpawn", "LobbyBoarding", "LobbyBell",
 }
 local line = {}
 for _, tag in ALL_TAGS do
@@ -111,7 +107,6 @@ for _, p in tagged("PerkMachine") do
 end
 print("PERKS " .. table.concat(perks, " "))
 
--- walkable surface height (ignores invisible bounds/blockers)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 local ignore = {}
@@ -164,7 +159,6 @@ for _, p in probes do
 	print(`HEIGHT {p[1]}: {surfaceAt(p[2], p[3], p[4])}`)
 end
 
--- every zombie spawn must stand on a surface (not hang over water or inside a solid)
 for _, s in tagged("ZombieSpawn") do
 	local pos = (s :: BasePart).Position
 	local hit = workspace:Raycast(pos, Vector3.new(0, -8, 0), params)

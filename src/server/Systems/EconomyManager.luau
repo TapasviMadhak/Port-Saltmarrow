@@ -1,5 +1,4 @@
--- Credits (spendable in-run cash), kills and headshots. The only place credits change.
--- leaderstats.Credits / leaderstats.Kills replicate to everyone; Headshots/Revives are attributes.
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,7 +9,7 @@ local GameState = require(script.Parent.GameState)
 
 local EconomyManager = {}
 
-EconomyManager.CreditsChanged = Signal.new() -- (player, newValue, delta, reason)
+EconomyManager.CreditsChanged = Signal.new()
 
 local multiplier = 1
 local plankEarnings: { [Player]: number } = {}
@@ -80,7 +79,6 @@ function EconomyManager.get(player: Player): number
 	return credits and credits.Value or 0
 end
 
--- Adds credits. Double Points applies unless `ignoreMultiplier` (lump-sum rewards such as missions).
 function EconomyManager.add(player: Player, amount: number, reason: string, ignoreMultiplier: boolean?): number
 	local credits = stat(player, "Credits")
 	if not credits then
@@ -111,7 +109,6 @@ function EconomyManager.trySpend(player: Player, amount: number, reason: string)
 	return true
 end
 
--- Team-pooled purchase (exfil/doors). The activator pays first; the richest teammates cover the rest.
 function EconomyManager.trySpendPooled(activator: Player, amount: number, reason: string): boolean
 	local players = Players:GetPlayers()
 	local total = 0
@@ -163,7 +160,6 @@ function EconomyManager.awardKill(player: Player, headshot: boolean)
 	end
 end
 
--- Returns the credits actually paid (0 once the per-round cap is reached).
 function EconomyManager.awardPlank(player: Player): number
 	local earned = plankEarnings[player] or 0
 	local pay = math.min(Economy.PlankReward, Economy.PlankRewardCapPerRound - earned)
@@ -184,11 +180,18 @@ function EconomyManager.setMultiplier(value: number)
 	multiplier = value
 end
 
+function EconomyManager.setCredits(player: Player, amount: number)
+	local credits = stat(player, "Credits")
+	if credits then
+		credits.Value = amount
+		publishTeamCredits()
+	end
+end
+
 function EconomyManager.resetRoundCaps()
 	table.clear(plankEarnings)
 end
 
--- New match: back to starting credits and zeroed stats.
 function EconomyManager.resetPlayer(player: Player)
 	local credits = stat(player, "Credits")
 	local kills = stat(player, "Kills")

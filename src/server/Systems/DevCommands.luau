@@ -1,8 +1,5 @@
 --!strict
--- Gated cheat commands for testing a live playtest (requiring modules from the command bar or
--- MCP makes a separate copy of each module, so it can't poke the running game).
--- Only active when RunService:IsStudio(); in a live server the remote is ignored entirely.
--- Sent by the client DevController console (F8 in Studio playtests).
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,11 +24,12 @@ local MissionManager = require(script.Parent.MissionManager)
 local EscapeManager = require(script.Parent.EscapeManager)
 local LobbyManager = require(script.Parent.LobbyManager)
 local SupplyManager = require(script.Parent.SupplyManager)
+local StageSetup = require(script.Parent.StageSetup)
 
 local DevCommands = {}
 
 local HELP =
-	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|forge|lance|light|all> | start (leave the lobby) | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
+	"credits/cash <n> | round <n> | weapon/give <id> [up] | upgrade | perk <id> | power | unlock | drop <type> | quest <keys|strongroom|forge|lance|light|all> | start (leave the lobby) | stage <1-6|boat> | exfil | tp <zone> | killall | spawn <type> | heal | down | revive | god | bot"
 
 local TELEPORTS: { [string]: Vector3 } = {
 	["1"] = Vector3.new(150, 8, 100),
@@ -40,7 +38,7 @@ local TELEPORTS: { [string]: Vector3 } = {
 	["2"] = Vector3.new(60, 8, 50),
 	zone2 = Vector3.new(60, 8, 50),
 	quay = Vector3.new(60, 8, 50),
-	exfil = Vector3.new(-36, 8, 145),
+	exfil = Vector3.new(-36, 8, 140),
 	["3"] = Vector3.new(-184, 8.5, 90),
 	zone3 = Vector3.new(-184, 8.5, 90),
 	cannery = Vector3.new(-160, 8.5, 110),
@@ -176,8 +174,11 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		WaveManager.markAllZoneWavesCleared()
 		return MissionManager.completeStep(args[1] or "all", player)
 	end,
-	exfil = function(player)
-		return EscapeManager.forceStart(player)
+	exfil = function()
+		return EscapeManager.forceStart()
+	end,
+	stage = function(_, args)
+		return StageSetup.jump(string.lower(args[1] or ""))
 	end,
 	tp = function(player, args)
 		local key = string.lower(args[1] or "")
@@ -192,13 +193,13 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		character:PivotTo(CFrame.new(target))
 		return `teleported to {key}`
 	end,
-	cam = function(player) -- toggles a third-person camera, for checking poses and models
+	cam = function(player)
 		local third = player.CameraMode == Enum.CameraMode.LockFirstPerson
 		player.CameraMode = if third then Enum.CameraMode.Classic else Enum.CameraMode.LockFirstPerson
 		player.CameraMinZoomDistance = if third then 10 else 0.5
 		return if third then "third person" else "first person"
 	end,
-	use = function(player, args) -- same path as the Q / E keys
+	use = function(player, args)
 		SupplyManager.use(player, args[1] or "Bandage")
 		return `using {args[1] or "Bandage"}`
 	end,
@@ -234,7 +235,7 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		player:SetAttribute("DevGod", on)
 		return `god mode {if on then "on" else "off"}`
 	end,
-	-- Client auto-aims at the nearest zombie and fires through the real FireWeapon path (DevController).
+
 	bot = function(player)
 		local on = player:GetAttribute("DevBot") ~= true
 		player:SetAttribute("DevBot", on)
@@ -261,13 +262,11 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 	end,
 }
 
--- Runs one command line as `player` and returns the reply text. Studio only.
--- Also used by StudioBridge for commands sent from the command line.
 function DevCommands.execute(player: Player, line: string): string
 	if not RunService:IsStudio() then
 		return "dev commands are Studio-only"
 	end
-	local raw = string.split(line, " ") -- config ids are case-sensitive, so keep original casing
+	local raw = string.split(line, " ")
 	local name = string.lower(table.remove(raw, 1) or "")
 	local command = COMMANDS[name]
 	if not command then

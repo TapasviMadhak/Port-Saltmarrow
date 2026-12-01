@@ -1,5 +1,5 @@
 --!strict
--- Perk machines. All require the power to be on. DisplayName is what players see — rename freely.
+
 export type Perk = {
 	DisplayName: string,
 	Cost: number,

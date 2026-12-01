@@ -1,6 +1,4 @@
 --!strict
--- Zombie archetypes. HealthMultiplier scales the round's base health (Waves.health).
--- Speed = nil means use the round's speed curve (Waves.speedRange).
 
 export type ZombieType = {
 	HealthMultiplier: number,
@@ -10,20 +8,45 @@ export type ZombieType = {
 	Speed: number?,
 	Scale: number,
 	BodyColor: Color3,
-	BodyDamageMultiplier: number, -- armor: non-headshot damage is multiplied by this
-	DropOnDeath: string?, -- guaranteed power-up id
+	BodyDamageMultiplier: number,
+	DropOnDeath: string?,
 }
 
 local Zombies = {
 	PathRecomputeInterval = 0.5,
-	DirectChaseDistance = 10, -- skip pathfinding and walk straight at the target inside this range
-	PlankTearTime = 1.2, -- seconds per plank
-	DespawnIfStuckAfter = 14, -- seconds without progress before respawning elsewhere
+	DirectChaseDistance = 10,
+	PlankTearTime = 1.2,
+	DespawnIfStuckAfter = 14,
+
+	MaxAlive = 20,
+	MinSpawnDistance = 18,
+	SpawnChoices = 3,
+	VerticalDistanceWeight = 4,
+	RelocateDistance = 110,
+	RelocateAfter = 5,
+	MaxConcurrentPaths = 4,
+	PathRetryDelay = 0.8,
+	ThinkInterval = 0.15,
+	CorpseLifetime = 1.5,
+
+	Crowd = {
+		StandOffFraction = 0.7,
+		EngageMargin = 5,
+		PersonalSpace = 3,
+		MaxPush = 3,
+		ArriveDistance = 0.6,
+		MaxHeightGap = 5,
+		FloorProbeDepth = 7,
+		MaxStep = 2.2,
+		ClearanceHeight = 2.6,
+		FootDrop = 3,
+		TurnResponsiveness = 30,
+	},
 
 	Types = {
 		Walker = {
 			HealthMultiplier = 1,
-			Damage = 40,
+			Damage = 30,
 			AttackRange = 5,
 			AttackCooldown = 1.25,
 			Speed = nil,
@@ -34,10 +57,10 @@ local Zombies = {
 		},
 		Hellhound = {
 			HealthMultiplier = 0.5,
-			Damage = 28,
+			Damage = 20,
 			AttackRange = 4.5,
 			AttackCooldown = 0.8,
-			Speed = 20,
+			Speed = 16,
 			Scale = 0.7,
 			BodyColor = Color3.fromRGB(60, 20, 15),
 			BodyDamageMultiplier = 1,
@@ -45,10 +68,10 @@ local Zombies = {
 		},
 		Brute = {
 			HealthMultiplier = 12,
-			Damage = 80,
+			Damage = 50,
 			AttackRange = 7,
 			AttackCooldown = 1.8,
-			Speed = 13,
+			Speed = 11,
 			Scale = 1.6,
 			BodyColor = Color3.fromRGB(110, 70, 60),
 			BodyDamageMultiplier = 1,
@@ -56,21 +79,21 @@ local Zombies = {
 		},
 		HVT = {
 			HealthMultiplier = 18,
-			Damage = 60,
+			Damage = 40,
 			AttackRange = 6,
 			AttackCooldown = 1.4,
-			Speed = 15,
+			Speed = 12,
 			Scale = 1.4,
 			BodyColor = Color3.fromRGB(40, 40, 50),
 			BodyDamageMultiplier = 0.5,
 			DropOnDeath = nil,
 		},
 		ExfilBoss = {
-			HealthMultiplier = 30,
-			Damage = 90,
+			HealthMultiplier = 22,
+			Damage = 55,
 			AttackRange = 8,
 			AttackCooldown = 1.6,
-			Speed = 14,
+			Speed = 12,
 			Scale = 2,
 			BodyColor = Color3.fromRGB(120, 20, 20),
 			BodyDamageMultiplier = 0.75,

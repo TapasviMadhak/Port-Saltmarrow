@@ -1,5 +1,4 @@
--- ASCII top-down height map of the playable area (north at the top, 8x6-stud cells) to spot holes
--- and check tiers. Run: node tools/run-luau.mjs tools/harbor/heightmap.luau
+
 local root = workspace.SaltmarrowMap
 
 local ignore = {}
@@ -17,7 +16,6 @@ local function surface(x: number, z: number, fromY: number): number?
 	return hit and hit.Position.Y
 end
 
--- point-in-polygon against the outer boundary
 local outline = {}
 for _, b in root.Boundary:GetChildren() do
 	if b.Name == "Bound" then
@@ -43,17 +41,17 @@ local function glyph(y: number?): string
 	if not y then
 		return "?"
 	elseif y < 1.5 then
-		return "~" -- sea level or below: a hole unless it is the slipway
+		return "~"
 	elseif y < 5.5 then
-		return "1" -- quay tier (4)
+		return "1"
 	elseif y < 9.5 then
-		return "2" -- ferry deck (7) / stairs
+		return "2"
 	elseif y < 16 then
-		return "3" -- Lantern Row (14)
+		return "3"
 	elseif y < 30 then
-		return "4" -- roofs / stairs / Beacon Road
+		return "4"
 	elseif y < 36 then
-		return "5" -- Beacon Head (34)
+		return "5"
 	end
 	return "#"
 end

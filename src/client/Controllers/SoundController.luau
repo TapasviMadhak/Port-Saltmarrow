@@ -1,169 +1,302 @@
 --!strict
--- Client audio controller for weapons, UI alerts, combat hits, and match states.
+
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)
-local Sounds = require(Shared.Config.Sounds)
+local Tags = require(Shared.Tags)
 local Types = require(Shared.Types)
+local Sounds = require(Shared.Config.Sounds)
+local Waves = require(Shared.Config.Waves)
+local SoundBank = require(script.Parent.SoundBank)
 local WeaponController = require(script.Parent.WeaponController)
+local MovementController = require(script.Parent.MovementController)
+
+local LOW_HEALTH = 0.35
+local CRITICAL_HEALTH = 0.18
+local COUNTDOWN_FROM = 5
+local UPGRADED_PITCH = 1.07
 
 local localPlayer = assert(Players.LocalPlayer, "SoundController requires LocalPlayer")
-local rng = Random.new()
 
 local SoundController = {}
 
-local soundGroup: SoundGroup
 local gameState: Instance
-local lastReloadingUntil = 0
-local lastDamageSoundAt = 0
-local wasDowned = false
+local streak = 0
+local lastKillAt = -math.huge
 
-local function playOneShot(id: string, volume: number?, pitch: number?)
-	if id == "" or not soundGroup then
+local function stringState(name: string): string
+	local value = gameState:GetAttribute(name)
+	return if typeof(value) == "string" then value else ""
+end
+
+local function numberState(name: string): number
+	local value = gameState:GetAttribute(name)
+	return if typeof(value) == "number" then value else 0
+end
+
+local function countEntries(list: string): number
+	local count = 0
+	for _ in string.gmatch(list, "[^,]+") do
+		count += 1
+	end
+	return count
+end
+
+local function onHit(headshot: boolean, killed: boolean)
+	if not killed then
+		SoundBank.play(if headshot then "HitHead" else "HitBody")
 		return
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.Volume = volume or 0.5
-	sound.PlaybackSpeed = pitch or 1
-	sound.PlayOnRemove = false
-	sound.SoundGroup = soundGroup
-	sound.Parent = soundGroup
+	SoundBank.play(if headshot then "KillHead" else "KillBody")
+	SoundBank.play("CoinDrop")
 
-	local cleaned = false
-	local function cleanup()
-		if cleaned then
+	local now = os.clock()
+	streak = if now - lastKillAt <= Sounds.Streak.Window then streak + 1 else 1
+	lastKillAt = now
+	if streak >= 2 then
+		local semitones = math.min(streak - 2, Sounds.Streak.MaxSemitones)
+		task.delay(0.09, SoundBank.play, "StreakTick", { pitch = 2 ^ (semitones / 12) })
+	end
+	if streak % Sounds.Streak.BonusEvery == 0 then
+		task.delay(0.2, SoundBank.play, "StreakBonus")
+	end
+end
+
+local function bindWeapons()
+	local reloadingUntil = 0
+	local held: string? = nil
+
+	WeaponController.Fired:Connect(function(slot: Types.WeaponSlotState)
+		local entry = Sounds.Weapons[slot.Id]
+		if entry then
+			SoundBank.play(entry.Fire, { pitch = if slot.Upgraded then UPGRADED_PITCH else 1 })
+		end
+	end)
+	WeaponController.DryFired:Connect(function()
+		SoundBank.play("DryFire")
+	end)
+	WeaponController.Changed:Connect(function(snapshot: Types.WeaponStateSnapshot?)
+		local slot = snapshot and snapshot.Slots[snapshot.Current]
+		if not snapshot or not slot then
+			reloadingUntil = 0
+			held = nil
 			return
 		end
-		cleaned = true
-		if sound.Parent then
-			sound:Destroy()
+		if held and held ~= slot.Id then
+			SoundBank.play("Equip")
 		end
-	end
-
-	sound.Ended:Once(cleanup)
-	task.delay(6, cleanup)
-	sound:Play()
+		held = slot.Id
+		local now = workspace:GetServerTimeNow()
+		if snapshot.ReloadingUntil > reloadingUntil and snapshot.ReloadingUntil > now then
+			local entry = Sounds.Weapons[slot.Id]
+			if entry then
+				SoundBank.play(entry.Reload)
+			end
+		end
+		reloadingUntil = snapshot.ReloadingUntil
+	end)
+	MovementController.Slid:Connect(function()
+		SoundBank.play("Slide")
+	end)
 end
 
-local function playEvent(key: string, pitchMultiplier: number?)
-	local entry = Sounds.Events[key]
-	if not entry then
+local function bindServerMessages()
+	Net.listen("HitMarker", onHit)
+	Net.listen("PlayCue", function(name: string, position: Vector3?)
+		SoundBank.play(name, if position then { position = position } else nil)
+	end)
+	Net.listen("Effect", function(name: Types.EffectName, _data: Types.EffectData)
+		if name == "Damage" then
+			SoundBank.play("Hurt")
+		end
+	end)
+	Net.listen("Notify", function(_text: string, kind: Types.NotifyKind?)
+		if kind == "Error" then
+			SoundBank.play("Denied")
+		end
+	end)
+	Net.listen("GameOver", function(_summary: Types.GameOverSummary)
+		task.delay(0.1, function()
+			SoundBank.play(if stringState("Phase") == "Victory" then "Victory" else "GameOver")
+		end)
+	end)
+end
+
+local function bindPlayer()
+	local wasDowned = localPlayer:GetAttribute("Downed") == true
+	localPlayer:GetAttributeChangedSignal("Downed"):Connect(function()
+		local downed = localPlayer:GetAttribute("Downed") == true
+		if downed ~= wasDowned then
+			SoundBank.play(if downed then "Downed" else "Revived")
+		end
+		wasDowned = downed
+	end)
+
+	local healing = ""
+	local healingEndsAt = 0
+	localPlayer:GetAttributeChangedSignal("HealingKind"):Connect(function()
+		local kind = (localPlayer:GetAttribute("HealingKind") :: string?) or ""
+		if kind ~= "" then
+			healingEndsAt = workspace:GetServerTimeNow() + 0.5
+			SoundBank.play(if kind == "FirstAid" then "FirstAid" else "Bandage")
+		elseif healing ~= "" and workspace:GetServerTimeNow() >= healingEndsAt and not wasDowned then
+			SoundBank.play("HealDone")
+		end
+		healing = kind
+	end)
+
+	localPlayer:GetAttributeChangedSignal("HintUntil"):Connect(function()
+		local showingUntil = localPlayer:GetAttribute("HintUntil")
+		if typeof(showingUntil) == "number" and showingUntil > workspace:GetServerTimeNow() then
+			SoundBank.play("HintUsed")
+		end
+	end)
+end
+
+local function onState(name: string, handler: () -> ())
+	gameState:GetAttributeChangedSignal(name):Connect(handler)
+end
+
+local function bindMatch()
+	local phase = stringState("Phase")
+	onState("Phase", function()
+		local previous = phase
+		phase = stringState("Phase")
+		if phase == "Round" and previous ~= "Round" then
+			if Waves.specialType(numberState("Round")) then
+				SoundBank.play("SpecialRound")
+			end
+			SoundBank.play("RoundStart")
+		elseif phase == "Intermission" and previous == "Round" then
+			SoundBank.play("RoundClear")
+		elseif phase == "Intermission" and previous == "Lobby" then
+			SoundBank.play("Sail")
+		elseif phase == "Exfil" then
+			SoundBank.play("BoatHorn")
+			task.delay(1.6, SoundBank.play, "TitanRoar")
+		end
+	end)
+
+	local zones = countEntries(stringState("UnlockedZones"))
+	onState("UnlockedZones", function()
+		local count = countEntries(stringState("UnlockedZones"))
+		if count > zones then
+			SoundBank.play("DoorOpen")
+		end
+		zones = count
+	end)
+
+	local keys = countEntries(stringState("FoundKeys"))
+	onState("FoundKeys", function()
+		local count = countEntries(stringState("FoundKeys"))
+		if count > keys then
+			SoundBank.play("KeyFound")
+		end
+		keys = count
+	end)
+
+	onState("PowerOn", function()
+		if gameState:GetAttribute("PowerOn") == true then
+			SoundBank.play("PowerOn")
+		end
+	end)
+	onState("ExfilAvailable", function()
+		if gameState:GetAttribute("ExfilAvailable") == true then
+			SoundBank.play("LighthouseLit")
+		end
+	end)
+	onState("ExfilBoarding", function()
+		if gameState:GetAttribute("ExfilBoarding") == true then
+			SoundBank.play("BossDown")
+			task.delay(1.2, SoundBank.play, "DoorOpen")
+		end
+	end)
+
+	local stopHum: (() -> ())? = nil
+	onState("GuideKind", function()
+		local charging = stringState("GuideKind") == "Hold"
+		local reference = gameState:FindFirstChild("GuideTarget")
+		local forge = if reference and reference:IsA("ObjectValue") then reference.Value else nil
+		if charging and not stopHum and forge and forge:IsA("PVInstance") then
+			stopHum = SoundBank.loop("ForgeHum", forge:GetPivot().Position)
+		elseif not charging and stopHum then
+			stopHum()
+			stopHum = nil
+		end
+	end)
+end
+
+local function watchBarricade(barricade: Instance)
+	if not barricade:IsA("Model") then
 		return
 	end
-	local pitch = (entry.Pitch or 1) * (pitchMultiplier or 1)
-	playOneShot(entry.Id, entry.Volume, pitch)
+	local planks = (barricade:GetAttribute("Planks") :: number?) or 0
+	barricade:GetAttributeChangedSignal("Planks"):Connect(function()
+		local count = (barricade:GetAttribute("Planks") :: number?) or 0
+		local change = count - planks
+		planks = count
+		if change == -1 then
+			SoundBank.play("PlankTear", { position = barricade:GetPivot().Position })
+		elseif change == 1 then
+			SoundBank.play("PlankRepair", { position = barricade:GetPivot().Position })
+		end
+	end)
 end
 
-local function resolveGameOverAudio()
-	local phase = gameState:GetAttribute("Phase")
-	if phase == "Victory" then
-		playEvent("Victory")
-	else
-		playEvent("GameOver")
+local function bindWorld()
+	CollectionService:GetInstanceAddedSignal(Tags.Barricade):Connect(watchBarricade)
+	for _, barricade in CollectionService:GetTagged(Tags.Barricade) do
+		watchBarricade(barricade)
 	end
+	CollectionService:GetInstanceAddedSignal(Tags.PowerUp):Connect(function(drop: Instance)
+		if drop:IsA("BasePart") then
+			SoundBank.play("DropSpawn", { position = drop.Position })
+		end
+	end)
+end
+
+local function bindTickers()
+	local nextBeat = 0
+	local lastTick = 0
+	RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		local character = localPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 and localPlayer:GetAttribute("Downed") ~= true then
+			local fraction = humanoid.Health / math.max(1, humanoid.MaxHealth)
+			if fraction <= LOW_HEALTH and now >= nextBeat then
+				nextBeat = now + (if fraction <= CRITICAL_HEALTH then 0.55 else 0.85)
+				SoundBank.play("Heartbeat")
+			end
+		end
+
+		if stringState("Phase") == "Intermission" then
+			local seconds = math.ceil(numberState("NextWaveAt") - workspace:GetServerTimeNow())
+			if seconds >= 1 and seconds <= COUNTDOWN_FROM and seconds ~= lastTick then
+				lastTick = seconds
+				SoundBank.play("CountTick", { pitch = if seconds == 1 then 1.35 else 1 })
+			end
+		else
+			lastTick = 0
+		end
+	end)
 end
 
 function SoundController.init()
-	local existing = SoundService:FindFirstChild("SaltmarrowSfx")
-	if existing and existing:IsA("SoundGroup") then
-		soundGroup = existing
-	else
-		local group = Instance.new("SoundGroup")
-		group.Name = "SaltmarrowSfx"
-		group.Volume = 1
-		group.Parent = SoundService
-		soundGroup = group
-	end
 	gameState = ReplicatedStorage:WaitForChild("GameState")
 end
 
 function SoundController.start()
-	WeaponController.Fired:Connect(function(slot: Types.WeaponSlotState)
-		local entry = Sounds.Weapons[slot.Id]
-		if not entry then
-			return
-		end
-		local basePitch = entry.Pitch or 1
-		local upgradedMult = if slot.Upgraded then 1.06 else 1
-		local jitter = rng:NextNumber(-0.03, 0.03)
-		playOneShot(entry.Fire, entry.Volume, basePitch * upgradedMult + jitter)
-	end)
-
-	WeaponController.Changed:Connect(function(snapshot: Types.WeaponStateSnapshot?)
-		if not snapshot then
-			lastReloadingUntil = 0
-			return
-		end
-		local now = workspace:GetServerTimeNow()
-		if snapshot.ReloadingUntil > lastReloadingUntil and snapshot.ReloadingUntil > now then
-			local slot = snapshot.Slots[snapshot.Current]
-			if slot then
-				local entry = Sounds.Weapons[slot.Id]
-				if entry then
-					playOneShot(entry.Reload, (entry.Volume or 0.5) * 0.85, entry.Pitch or 1)
-				end
-			end
-		end
-		lastReloadingUntil = snapshot.ReloadingUntil
-	end)
-
-	Net.listen("HitMarker", function(headshot: boolean, killed: boolean)
-		if killed then
-			playEvent("KillMarker", if headshot then 1.1 else 1)
-		else
-			playEvent("HitMarker", if headshot then 1.15 else 1)
-		end
-	end)
-
-	Net.listen("Effect", function(name: Types.EffectName, _data: Types.EffectData)
-		if name == "Damage" then
-			local now = os.clock()
-			if now - lastDamageSoundAt >= 0.15 then
-				lastDamageSoundAt = now
-				playEvent("Damage", rng:NextNumber(0.95, 1.05))
-			end
-		elseif name == "Repair" then
-			playEvent("Repair")
-		end
-	end)
-
-	Net.listen("Notify", function(_text: string, kind: Types.NotifyKind?)
-		if kind == "Dev" then
-			return
-		end
-		if kind == "Round" then
-			playEvent("RoundStart")
-		elseif kind == "Error" then
-			playEvent("NotifyError")
-		else
-			playEvent("NotifyInfo")
-		end
-	end)
-
-	Net.listen("GameOver", function(_summary: Types.GameOverSummary)
-		local phase = gameState:GetAttribute("Phase")
-		if phase == "Victory" or phase == "GameOver" then
-			resolveGameOverAudio()
-		else
-			-- Wait one tick if GameState attribute replication lags behind the RemoteEvent.
-			task.delay(0.05, resolveGameOverAudio)
-		end
-	end)
-
-	wasDowned = localPlayer:GetAttribute("Downed") == true
-	localPlayer:GetAttributeChangedSignal("Downed"):Connect(function()
-		local downed = localPlayer:GetAttribute("Downed") == true
-		if downed and not wasDowned then
-			playEvent("Downed")
-		elseif not downed and wasDowned then
-			playEvent("Revived")
-		end
-		wasDowned = downed
-	end)
+	bindWeapons()
+	bindServerMessages()
+	bindPlayer()
+	bindMatch()
+	bindWorld()
+	bindTickers()
 end
 
 return SoundController

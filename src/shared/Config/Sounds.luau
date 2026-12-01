@@ -1,124 +1,289 @@
 --!strict
--- Audio asset IDs and mix settings for Saltmarrow client playback.
--- Weapon fire/reload IDs match the verified Sound objects inside ReplicatedStorage.WeaponModels;
--- UI and gameplay event cues use built-in rbxasset://sounds/ assets for zero third-party asset restrictions.
 
-export type WeaponSoundEntry = {
-	Fire: string,
-	Reload: string,
-	Volume: number?,
+export type Clip = { Start: number, Peak: number }
+
+export type Layer = { Cue: string, Delay: number? }
+
+export type Cue = {
+	Ids: { number },
+	Level: number,
+	Group: string,
 	Pitch: number?,
+	Jitter: number?,
+	Length: number?,
+	Cooldown: number?,
+	Voices: number?,
+	Steal: boolean?,
+	Range: number?,
+	Layers: { Layer }?,
 }
 
-export type SoundEntry = {
-	Id: string,
-	Volume: number?,
-	Pitch: number?,
+local function clip(onset: number, peak: number): Clip
+	return { Start = math.max(0, onset - 0.03), Peak = peak }
+end
+
+local Clips: { [number]: Clip } = {
+	[3806349898] = clip(0.02, 472),
+	[3806566911] = clip(0.02, 487),
+	[3821787597] = clip(0.02, 157),
+	[3821789416] = clip(0.06, 140),
+	[3821792115] = clip(0.02, 101),
+	[3821792787] = clip(0.02, 422),
+	[3821793228] = clip(0.04, 118),
+	[3821795168] = clip(0.02, 172),
+	[3821795742] = clip(0.02, 434),
+	[4812801977] = clip(0.02, 270),
+	[9113085764] = clip(0.02, 127),
+	[9113104176] = clip(0.06, 362),
+	[9113132828] = clip(0.02, 132),
+	[9113133597] = clip(0.02, 147),
+	[9113260699] = clip(0.06, 271),
+	[9113540587] = clip(0.06, 99),
+	[9113542363] = clip(0.11, 171),
+	[9113606976] = clip(0.13, 119),
+	[9113632523] = clip(0.13, 357),
+	[9113704038] = clip(0.21, 165),
+	[9113728756] = clip(0.02, 254),
+	[9113804401] = clip(0.02, 108),
+	[9113834008] = clip(0.06, 116),
+	[9113849651] = clip(0.02, 254),
+	[9113980319] = clip(0.13, 108),
+	[9113987603] = clip(0.64, 257),
+	[9113991846] = clip(0.09, 354),
+	[9114030073] = clip(0.04, 309),
+	[9114172109] = clip(0.62, 80),
+	[9114315023] = clip(0.23, 266),
+	[9116233551] = clip(0.47, 273),
+	[9116236630] = clip(0.38, 262),
+	[9119594880] = clip(0.26, 318),
+	[9114277757] = clip(0.02, 82),
+	[9114352428] = clip(0.68, 100),
+	[9114391852] = clip(1.41, 180),
+	[9114583503] = clip(0.13, 289),
+	[9114624510] = clip(0.06, 229),
+	[9114627550] = clip(0.15, 82),
+	[9114628321] = clip(0.09, 170),
+	[9114628620] = clip(0.09, 235),
+	[9114628818] = clip(0.09, 160),
+	[9114756156] = clip(0.02, 162),
+	[9114756916] = clip(0.17, 185),
+	[9116176803] = clip(0.02, 30),
+	[9116302323] = clip(0.06, 186),
+	[9116302511] = clip(0.11, 272),
+	[9116394876] = clip(0.04, 35),
+	[9116451739] = clip(0.09, 142),
+	[9116451911] = clip(0.09, 116),
+	[9116451917] = clip(0.02, 144),
+	[9116485127] = clip(0.09, 360),
+	[9116485130] = clip(0.13, 388),
+	[9116632772] = clip(0.04, 344),
+	[9116875342] = clip(0.28, 92),
+	[9116965705] = clip(0.23, 111),
+	[9116965959] = clip(0.28, 179),
+	[9116966168] = clip(0.26, 178),
+	[9116966503] = clip(0.32, 146),
+	[9116966789] = clip(0.51, 191),
+	[9116966808] = clip(0.56, 145),
+	[9116967303] = clip(0.34, 178),
+	[9116967597] = clip(0.38, 257),
+	[9116967612] = clip(0.41, 195),
+	[9117048518] = clip(0.04, 98),
+	[9117297453] = clip(0.32, 156),
+	[9117823374] = clip(0.11, 92),
+	[9117886786] = clip(0.04, 221),
+	[9117887138] = clip(0.34, 166),
+	[9117969687] = clip(0.04, 468),
+	[9117969717] = clip(0.06, 600),
+	[9117982449] = clip(0.02, 471),
+	[9117982450] = clip(0.02, 536),
+	[9119077419] = clip(0.3, 267),
+	[9119218533] = clip(0.66, 166),
+	[9119447936] = clip(0.49, 40),
+	[9119558965] = clip(0.09, 57),
+	[9119801735] = clip(0.23, 80),
+	[9119816546] = clip(0.51, 85),
+	[9119882039] = clip(0.06, 170),
+	[9120103801] = clip(0.02, 83),
+	[9120113574] = clip(0.11, 298),
+	[9120113588] = clip(0.13, 303),
+	[9120287540] = clip(0.15, 54),
+	[9120790555] = clip(0.13, 178),
+	[9120790847] = clip(0.6, 158),
+	[9120801590] = clip(0.02, 447),
+	[9125641284] = clip(0.34, 78),
+	[9125652432] = clip(0.11, 275),
+	[9126027903] = clip(0.92, 137),
+	[9126073001] = clip(0.13, 70),
+	[9126073026] = clip(0.13, 70),
+	[9126073318] = clip(0.13, 85),
+	[9126229255] = clip(0.11, 451),
 }
 
-local Sounds = {}
+local function cue(group: string, level: number, ids: { number }, extra: { [string]: any }?): Cue
+	local result: any = { Group = group, Level = level, Ids = ids }
+	if extra then
+		for key, value in extra do
+			result[key] = value
+		end
+	end
+	return result
+end
 
-Sounds.Weapons = {
-	Pistol = {
-		Fire = "rbxassetid://3806566911",
-		Reload = "rbxassetid://3821789416",
-		Volume = 0.55,
-		Pitch = 1.0,
-	},
-	Shotgun = {
-		Fire = "rbxassetid://3821792787",
-		Reload = "rbxassetid://3821792115",
-		Volume = 0.7,
-		Pitch = 1.0,
-	},
-	SMG = {
-		Fire = "rbxassetid://4812801977",
-		Reload = "rbxassetid://3821793228",
-		Volume = 0.5,
-		Pitch = 1.05,
-	},
-	Rifle = {
-		Fire = "rbxassetid://3806349898",
-		Reload = "rbxassetid://3821787597",
-		Volume = 0.6,
-		Pitch = 1.0,
-	},
-	LMG = {
-		Fire = "rbxassetid://3806349898",
-		Reload = "rbxassetid://3821787597",
-		Volume = 0.65,
-		Pitch = 0.88,
-	},
-	Sniper = {
-		Fire = "rbxassetid://3821795742",
-		Reload = "rbxassetid://3821795168",
-		Volume = 0.75,
-		Pitch = 1.0,
-	},
-	PlasmaRay = {
-		Fire = "rbxasset://sounds/electronicpingshort.wav",
-		Reload = "rbxassetid://3821789416",
-		Volume = 0.6,
-		Pitch = 1.35,
-	},
-} :: { [string]: WeaponSoundEntry }
+local function after(name: string, delay: number?): Layer
+	return { Cue = name, Delay = delay }
+end
 
-Sounds.Events = {
-	HitMarker = {
-		Id = "rbxasset://sounds/electronicpingshort.wav",
-		Volume = 0.45,
-		Pitch = 1.4,
+local VOCALS = {
+	9116966503,
+	9116967303,
+	9116966789,
+	9116967612,
+	9116965705,
+	9116966168,
+	9116967597,
+	9116965959,
+	9116966808,
+}
+local BRUTE_VOICE = { 9114628818, 9114628620, 9114628321, 9114627550 }
+
+local Cues: { [string]: Cue } = {
+	PistolFire = cue("Weapons", 220, { 3806566911 }, { Jitter = 0.04, Length = 0.45, Voices = 5, Steal = true }),
+	ShotgunFire = cue("Weapons", 280, { 3821792787 }, { Jitter = 0.03, Length = 0.9, Steal = true }),
+	SMGFire = cue("Weapons", 180, { 4812801977 }, { Pitch = 1.05, Jitter = 0.05, Length = 0.4, Voices = 6, Steal = true }),
+	RifleFire = cue("Weapons", 210, { 3806349898 }, { Jitter = 0.04, Length = 0.38, Voices = 6, Steal = true }),
+	LMGFire = cue("Weapons", 230, { 3806349898 }, { Pitch = 0.86, Jitter = 0.04, Length = 0.42, Voices = 7, Steal = true }),
+	SniperFire = cue("Weapons", 290, { 3821795742 }, { Jitter = 0.02, Length = 1.3, Steal = true }),
+	LanceFire = cue("Weapons", 240, { 9119594880 }, { Jitter = 0.03, Length = 0.6, Steal = true, Layers = { after("LanceBlast"), after("LanceThump") } }),
+	LanceBlast = cue("Weapons", 200, { 9116236630 }, { Pitch = 0.9, Jitter = 0.03, Length = 0.6, Steal = true }),
+	LanceOptionB = cue("Weapons", 250, { 9116233551 }, { Length = 0.8, Steal = true, Layers = { after("LanceThump") } }),
+	LanceOptionC = cue("Weapons", 250, { 9114315023 }, { Pitch = 1.15, Length = 0.7, Steal = true, Layers = { after("LanceThump") } }),
+	LanceThump = cue("Weapons", 220, { 9119882039 }, { Pitch = 0.75, Length = 0.5, Steal = true }),
+	PistolReload = cue("Weapons", 130, { 3821789416 }),
+	ShotgunReload = cue("Weapons", 130, { 3821792115 }),
+	SMGReload = cue("Weapons", 130, { 3821793228 }),
+	RifleReload = cue("Weapons", 130, { 3821787597 }),
+	SniperReload = cue("Weapons", 130, { 3821795168 }),
+	DryFire = cue("Weapons", 120, { 9117048518 }, { Cooldown = 0.25 }),
+	Equip = cue("Weapons", 100, { 9113104176 }, { Jitter = 0.05, Length = 0.5, Cooldown = 0.15 }),
+
+	HitBody = cue("Combat", 170, { 9116485130, 9116485127, 9117969687 }, { Jitter = 0.08, Length = 0.4, Cooldown = 0.04, Voices = 5 }),
+	HitHead = cue("Combat", 180, { 9126073001 }, { Pitch = 1.15, Jitter = 0.02, Length = 0.5, Cooldown = 0.04, Voices = 5, Layers = { after("HeadCrack") } }),
+	HeadCrack = cue("Combat", 160, { 9113542363, 9113540587 }, { Jitter = 0.08, Length = 0.4, Voices = 4 }),
+	KillBody = cue("Combat", 200, { 9117969717 }, { Pitch = 0.9, Jitter = 0.06, Length = 0.4, Voices = 4, Layers = { after("KillSplat", 0.04) } }),
+	KillSplat = cue("Combat", 110, { 9113606976, 9119558965 }, { Jitter = 0.1, Length = 0.6, Voices = 4 }),
+	KillHead = cue("Combat", 220, { 9113132828 }, { Pitch = 1.3, Jitter = 0.02, Length = 1.1, Voices = 3, Layers = { after("HitHead"), after("KillSplat", 0.05) } }),
+	StreakTick = cue("Combat", 95, { 9126073318 }, { Length = 0.65, Voices = 3 }),
+	StreakBonus = cue("Combat", 180, { 9117886786 }, { Length = 1.1, Cooldown = 0.5 }),
+	CoinDrop = cue("Interface", 70, { 9113849651 }, { Jitter = 0.08, Length = 0.55, Cooldown = 0.15, Voices = 2 }),
+
+	ZombieIdle = cue("Zombies", 130, VOCALS, { Pitch = 0.92, Jitter = 0.14, Length = 2.2, Voices = 4, Range = 100 }),
+	ZombieAttack = cue("Zombies", 190, { 9114624510, 9113991846 }, { Jitter = 0.12, Length = 1, Voices = 4, Range = 80 }),
+	ZombieHurt = cue("Zombies", 140, { 9114030073 }, { Pitch = 0.85, Jitter = 0.16, Cooldown = 0.12, Voices = 3, Range = 80 }),
+	ZombieDeath = cue("Zombies", 190, { 9116967597, 9116966168, 9114627550 }, { Pitch = 0.76, Jitter = 0.1, Length = 1.2, Voices = 4, Range = 100 }),
+	HoundIdle = cue("Zombies", 130, { 9120790555, 9120790847 }, { Pitch = 1.1, Jitter = 0.1, Length = 1.4, Voices = 2, Range = 100 }),
+	HoundAttack = cue("Zombies", 200, { 9120790555 }, { Pitch = 1.35, Jitter = 0.1, Length = 0.8, Voices = 2, Range = 90 }),
+	HoundDeath = cue("Zombies", 180, { 9120790847 }, { Pitch = 1.7, Jitter = 0.08, Length = 0.7, Voices = 2, Range = 90 }),
+	BruteIdle = cue("Zombies", 180, BRUTE_VOICE, { Pitch = 0.82, Jitter = 0.08, Length = 2.2, Voices = 2, Range = 150 }),
+	BruteAttack = cue("Zombies", 220, { 9116302511, 9116302323 }, { Pitch = 0.74, Jitter = 0.06, Length = 1.3, Voices = 2, Range = 120 }),
+	BruteRoar = cue("Zombies", 250, { 9113980319 }, { Pitch = 0.85, Length = 2.1, Voices = 2, Range = 240 }),
+	BruteDeath = cue("Zombies", 240, { 9113980319 }, { Pitch = 0.62, Length = 2.5, Voices = 2, Range = 180 }),
+	BruteStep = cue("Zombies", 120, { 9117969687 }, { Pitch = 0.5, Jitter = 0.07, Length = 0.5, Voices = 3, Range = 100 }),
+	TitanRoar = cue("Zombies", 250, { 9113987603 }, { Pitch = 0.82, Length = 3.4, Voices = 1, Range = 500 }),
+
+	Hurt = cue("Player", 180, { 9116451917, 9116451739, 9116451911 }, { Jitter = 0.06, Length = 0.6, Cooldown = 0.3, Layers = { after("HurtThud") } }),
+	HurtThud = cue("Player", 140, { 9113632523 }, { Pitch = 0.7, Length = 0.3 }),
+	Downed = cue("Player", 210, { 9125652432 }, { Pitch = 0.92 }),
+	Heartbeat = cue("Player", 170, { 9119882039 }, { Pitch = 0.62, Length = 0.45, Voices = 2 }),
+	Revived = cue("Player", 160, { 9117887138 }, { Length = 1.3 }),
+	ReviveGiven = cue("Player", 130, { 9116394876 }, { Length = 1.4 }),
+	Bandage = cue("Player", 150, { 9113834008 }),
+	FirstAid = cue("Player", 150, { 9113260699 }, { Length = 0.8 }),
+	HealDone = cue("Player", 110, { 9126073318 }, { Pitch = 0.8, Length = 0.8 }),
+	Splash = cue("Player", 190, { 9117823374 }, { Length = 1.9, Cooldown = 1 }),
+	Slide = cue("Player", 150, { 9126229255 }, { Jitter = 0.05, Length = 0.5 }),
+
+	RoundStart = cue("Match", 200, { 9113804401 }, { Pitch = 0.82, Length = 2.6, Cooldown = 2, Layers = { after("Boom") } }),
+	Boom = cue("Match", 190, { 9120113588, 9120113574 }, { Jitter = 0.04, Length = 1.6 }),
+	RoundClear = cue("Match", 170, { 9117887138 }, { Length = 1.3, Cooldown = 2, Layers = { after("ClearChime", 0.25) } }),
+	ClearChime = cue("Interface", 110, { 9116394876 }, { Length = 1.4 }),
+	SpecialRound = cue("Match", 160, { 9114391852 }, { Length = 2.8, Cooldown = 2, Layers = { after("BigRoar", 0.5) } }),
+	BigRoar = cue("Match", 200, { 9116302511 }, { Pitch = 0.7, Length = 1.6 }),
+	Enraged = cue("Match", 220, { 9116302511 }, { Pitch = 0.88, Length = 1.3, Cooldown = 3 }),
+	CountTick = cue("Match", 100, { 9120103801 }, { Length = 0.2 }),
+	Sail = cue("Match", 170, { 9120287540 }, { Length = 2.8, Cooldown = 3 }),
+	BoatHorn = cue("Match", 200, { 9119077419 }, { Length = 4, Cooldown = 2 }),
+	BossDown = cue("Match", 250, { 9117982450 }, { Length = 3, Cooldown = 2, Layers = { after("BossGroan", 0.1) } }),
+	BossGroan = cue("Match", 210, { 9113987603 }, { Pitch = 0.6, Length = 3 }),
+	Victory = cue("Match", 190, { 9125641284 }, { Length = 4.2, Cooldown = 5, Layers = { after("BoatHorn", 1) } }),
+	GameOver = cue("Match", 180, { 9114352428 }, { Pitch = 0.8, Length = 6, Cooldown = 5, Layers = { after("Boom") } }),
+
+	BuyWeapon = cue("Interface", 200, { 9113728756 }, { Length = 0.9, Layers = { after("Equip", 0.3) } }),
+	BuyAmmo = cue("Interface", 170, { 9113104176 }, { Length = 0.6, Layers = { after("CoinDrop") } }),
+	BuyPerk = cue("Interface", 180, { 9114172109 }, { Length = 0.6, Layers = { after("PerkRise", 0.25) } }),
+	PerkRise = cue("Interface", 200, { 9117886786 }, { Length = 1.4, Layers = { after("ClearChime", 0.35) } }),
+	MysteryBox = cue("Interface", 180, { 9119218533 }, { Length = 2, Layers = { after("Reveal", 1.2) } }),
+	Reveal = cue("Interface", 190, { 9117886786 }, { Pitch = 1.2, Length = 1.1 }),
+	Upgrade = cue("Interface", 210, { 9113132828 }, { Pitch = 0.8, Length = 1.4, Layers = { after("PowerRise", 0.2) } }),
+	PowerRise = cue("Interface", 190, { 9117297453 }, { Length = 2.3 }),
+	Chest = cue("Interface", 190, { 9113704038 }, { Length = 1.1, Layers = { after("Register", 0.35) } }),
+	Register = cue("Interface", 170, { 9113728756 }, { Length = 0.9 }),
+	Supply = cue("Interface", 150, { 9113260699 }, { Pitch = 1.15, Length = 0.7 }),
+	Denied = cue("Interface", 110, { 9113085764 }, { Pitch = 0.8, Length = 0.35, Cooldown = 0.3 }),
+	HintUsed = cue("Interface", 140, { 9126073026 }, { Pitch = 0.9, Length = 0.6, Layers = { after("ClearChime", 0.1) } }),
+	PickupChime = cue("Interface", 130, { 9126073001 }, { Pitch = 0.9, Length = 0.6 }),
+	KeyFound = cue("Interface", 130, { 9116176803 }, { Length = 0.8, Cooldown = 0.5, Layers = { after("PickupChime", 0.15) } }),
+	FusePickup = cue("Interface", 160, { 9114277757 }, { Length = 0.8, Layers = { after("PickupChime", 0.12) } }),
+	LancePart = cue("Interface", 200, { 9113133597 }, { Length = 0.7, Layers = { after("ClearChime", 0.12) } }),
+	SocketInsert = cue("Interface", 160, { 9126027903 }, { Length = 0.5, Layers = { after("FusePickup", 0.12) } }),
+	Strongroom = cue("Interface", 200, { 9116632772 }, { Layers = { after("Register", 0.3) } }),
+
+	DoorOpen = cue("World", 180, { 9116875342 }, { Length = 1.2, Cooldown = 1, Layers = { after("DoorSlam", 0.55) } }),
+	DoorSlam = cue("World", 200, { 9116632772 }),
+	PowerOn = cue("World", 210, { 9114583503 }, { Length = 3, Cooldown = 3, Layers = { after("Zap", 0.3) } }),
+	Zap = cue("World", 170, { 9114277757 }, { Jitter = 0.1, Length = 0.8 }),
+	ForgeStart = cue("World", 210, { 9113132828 }, { Length = 1.3, Layers = { after("Zap", 0.15) } }),
+	ForgeHum = cue("World", 110, { 9119801735 }, { Range = 90 }),
+	ForgeDone = cue("World", 220, { 9113132828 }, { Pitch = 0.9, Length = 1.6, Layers = { after("PowerRise", 0.1), after("ClearChime", 0.7) } }),
+	LighthouseLit = cue("World", 200, { 9119816546 }, { Length = 2.5, Cooldown = 3, Layers = { after("BoatHorn", 0.8) } }),
+	ExfilBell = cue("World", 230, { 9113804401 }, { Pitch = 1.2, Length = 2 }),
+	PlankTear = cue("World", 190, { 9120801590 }, { Jitter = 0.15, Length = 0.8, Voices = 3, Range = 100 }),
+	PlankRepair = cue("World", 160, { 9114756156 }, { Jitter = 0.1, Length = 0.9, Voices = 2, Range = 70 }),
+
+	DropSpawn = cue("World", 130, { 9119447936 }, { Length = 1.8, Voices = 2, Range = 100 }),
+	DropPickup = cue("Interface", 200, { 9117886786 }, { Length = 1.4 }),
+	DropMaxAmmo = cue("Interface", 190, { 9113104176 }, { Length = 0.6, Layers = { after("DropPickup", 0.15) } }),
+	DropNuke = cue("Match", 270, { 9117982449 }, { Length = 1.6, Layers = { after("Boom") } }),
+	DropInstaKill = cue("Match", 210, { 9116302511 }, { Pitch = 0.65, Length = 1.6, Layers = { after("ForgeStart", 0.1) } }),
+	DropDoublePoints = cue("Interface", 200, { 9113728756 }, { Length = 0.9, Layers = { after("DropPickup", 0.1), after("CoinDrop", 0.25) } }),
+	DropCarpenter = cue("Interface", 190, { 9114756916 }, { Length = 1.1, Layers = { after("DropPickup", 0.2) } }),
+}
+
+local Sounds = {
+	Clips = Clips,
+	Cues = Cues,
+	GroupVolume = {
+		Weapons = 0.8,
+		Combat = 1,
+		Zombies = 1,
+		Player = 1,
+		Match = 0.85,
+		Interface = 0.9,
+		World = 0.9,
+	} :: { [string]: number },
+	Weapons = {
+		Pistol = { Fire = "PistolFire", Reload = "PistolReload" },
+		Shotgun = { Fire = "ShotgunFire", Reload = "ShotgunReload" },
+		SMG = { Fire = "SMGFire", Reload = "SMGReload" },
+		Rifle = { Fire = "RifleFire", Reload = "RifleReload" },
+		LMG = { Fire = "LMGFire", Reload = "RifleReload" },
+		Sniper = { Fire = "SniperFire", Reload = "SniperReload" },
+		PlasmaRay = { Fire = "LanceFire", Reload = "PistolReload" },
+	} :: { [string]: { Fire: string, Reload: string } },
+	Streak = {
+		Window = 3.5,
+		BonusEvery = 5,
+		MaxSemitones = 12,
 	},
-	KillMarker = {
-		Id = "rbxasset://sounds/electronicpingshort.wav",
-		Volume = 0.65,
-		Pitch = 1.85,
-	},
-	Damage = {
-		Id = "rbxasset://sounds/uuhhh.mp3",
-		Volume = 0.55,
-		Pitch = 1.0,
-	},
-	Repair = {
-		Id = "rbxasset://sounds/switch.wav",
-		Volume = 0.45,
-		Pitch = 1.1,
-	},
-	RoundStart = {
-		Id = "rbxasset://sounds/swordslash.wav",
-		Volume = 0.6,
-		Pitch = 0.7,
-	},
-	NotifyInfo = {
-		Id = "rbxasset://sounds/button.wav",
-		Volume = 0.4,
-		Pitch = 1.1,
-	},
-	NotifyError = {
-		Id = "rbxasset://sounds/button.wav",
-		Volume = 0.45,
-		Pitch = 0.7,
-	},
-	Victory = {
-		Id = "rbxasset://sounds/victory.wav",
-		Volume = 0.7,
-		Pitch = 1.0,
-	},
-	GameOver = {
-		Id = "rbxasset://sounds/action_get_up.mp3",
-		Volume = 0.65,
-		Pitch = 0.75,
-	},
-	Downed = {
-		Id = "rbxasset://sounds/uuhhh.mp3",
-		Volume = 0.65,
-		Pitch = 0.8,
-	},
-	Revived = {
-		Id = "rbxasset://sounds/action_get_up.mp3",
-		Volume = 0.55,
-		Pitch = 1.15,
-	},
-} :: { [string]: SoundEntry }
+}
 
 return Sounds
