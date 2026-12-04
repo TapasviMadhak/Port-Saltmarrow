@@ -308,6 +308,7 @@ function WaveManager.init()
 		end
 	end)
 	MapService.ZoneUnlocked:Connect(function(zone)
+		PlayerStateManager.respawnFallen()
 		if GameState.get("Phase") == "Round" and toSpawn + aliveCount >= waveSize * Waves.MidWaveCreditFraction then
 			waveZones[zone] = true
 		end
@@ -327,15 +328,6 @@ function WaveManager.start()
 				break
 			end
 			WaveManager.RoundEnded:Fire(round)
-			for _, player in Players:GetPlayers() do
-				if PlayerStateManager.isDowned(player) then
-					PlayerStateManager.revive(player, nil)
-				elseif not PlayerStateManager.isAlive(player) then
-					task.spawn(function()
-						player:LoadCharacter()
-					end)
-				end
-			end
 			for _, player in PlayerStateManager.getTargetablePlayers() do
 				EconomyManager.add(player, Economy.roundSurvivalBonus(round), "RoundSurvived", true)
 			end

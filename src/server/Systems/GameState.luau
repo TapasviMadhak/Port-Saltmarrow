@@ -19,6 +19,7 @@ local DEFAULTS: { [string]: any } = {
 	GuideStage = "",
 	GuideStepId = "",
 	LobbyLeader = "",
+	PartyCode = "",
 	NextWaveAt = 0,
 	ExfilAvailable = false,
 	ExfilBoarding = false,
@@ -30,6 +31,8 @@ local DEFAULTS: { [string]: any } = {
 	LancePedestal = Vector3.zero,
 	TeamCredits = 500,
 }
+
+local KEPT_ON_RESET: { [string]: boolean } = { PartyCode = true }
 
 local GameState = {}
 
@@ -70,7 +73,9 @@ end
 function GameState.reset()
 	local f = ensure()
 	for key, value in DEFAULTS do
-		f:SetAttribute(key, value)
+		if not KEPT_ON_RESET[key] then
+			f:SetAttribute(key, value)
+		end
 	end
 end
 

@@ -10,6 +10,7 @@ local Types = require(Shared.Types)
 local Economy = require(Shared.Config.Economy)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
 local Perks = require(Shared.Config.Perks)
+local Missions = require(Shared.Config.Missions)
 local EconomyManager = require(script.Parent.EconomyManager)
 local LobbyManager = require(script.Parent.LobbyManager)
 local MapService = require(script.Parent.MapService)
@@ -157,6 +158,23 @@ function PlayerStateManager.getTargetablePlayers(): { Player }
 		end
 	end
 	return result
+end
+
+function PlayerStateManager.finalStageReached(): boolean
+	return MapService.isZoneUnlocked(Missions.FinalZone)
+end
+
+function PlayerStateManager.respawnFallen()
+	if PlayerStateManager.finalStageReached() then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		if not PlayerStateManager.isAlive(player) then
+			task.spawn(function()
+				player:LoadCharacter()
+			end)
+		end
+	end
 end
 
 function PlayerStateManager.allDown(): boolean
@@ -466,6 +484,7 @@ function PlayerStateManager.start()
 	local STEP = 0.2
 	while true do
 		task.wait(STEP)
+		Players.RespawnTime = if LobbyManager.isLobby() then PlayerConfig.RespawnTime.Lobby else PlayerConfig.RespawnTime.Match
 		local now = os.clock()
 		local serverNow = workspace:GetServerTimeNow()
 		for _, player in Players:GetPlayers() do
@@ -490,7 +509,8 @@ function PlayerStateManager.start()
 						player:SetAttribute("Downed", false)
 						player:SetAttribute("BleedOutEndsAt", 0)
 						humanoid.Health = 0
-						Net.fireAll("Notify", `{player.DisplayName} bled out!`, "Error")
+						local fate = if PlayerStateManager.finalStageReached() then "was lost to the sea" else "bled out"
+						Net.fireAll("Notify", `{player.DisplayName} {fate}!`, "Error")
 					end
 				end
 			elseif humanoid.Health < humanoid.MaxHealth and now - (lastDamage[player] or 0) >= PlayerConfig.RegenDelay then

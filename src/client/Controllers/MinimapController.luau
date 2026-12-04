@@ -12,6 +12,7 @@ local Perks = require(Shared.Config.Perks)
 local PowerUps = require(Shared.Config.PowerUps)
 local Tags = require(Shared.Tags)
 local UiTheme = require(Shared.UiTheme)
+local Platform = require(Shared.Platform)
 local GuideController = require(script.Parent.GuideController)
 
 local TAG_OBJECTIVE_KEY: string = ((Tags :: any).ObjectiveKey :: string?) or "ObjectiveKey"
@@ -788,16 +789,24 @@ end
 
 local function updateZoomUi()
 	if isOverview then
-		zoomButton.Text = "M  2x"
+		zoomButton.Text = if Platform.isTouch() then "2x" else "M  2x"
 		zoomButton.TextColor3 = COLOR_BRASS_BRIGHT
 	else
-		zoomButton.Text = "M  1x"
+		zoomButton.Text = if Platform.isTouch() then "1x" else "M  1x"
 		zoomButton.TextColor3 = COLOR_TEXT
 	end
 end
 
 local function toggleZoom()
 	isOverview = not isOverview
+	updateZoomUi()
+end
+
+function MinimapController.toggleZoom()
+	toggleZoom()
+end
+
+function MinimapController.refreshLabels()
 	updateZoomUi()
 end
 

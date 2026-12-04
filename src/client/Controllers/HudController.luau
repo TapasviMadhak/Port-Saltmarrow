@@ -14,6 +14,8 @@ local Perks = require(Shared.Config.Perks)
 local PlayerConfig = require(Shared.Config.PlayerConfig)
 local Types = require(Shared.Types)
 local UiTheme = require(Shared.UiTheme)
+local Platform = require(Shared.Platform)
+local Mobile = require(Shared.Config.Mobile)
 local WeaponController = require(script.Parent.WeaponController)
 local GuideController = require(script.Parent.GuideController)
 
@@ -1179,7 +1181,7 @@ local function formatCredits(amount: number): string
 end
 
 local function updateSquadPanelPosition()
-	if not wavePanel or not squadPanel then
+	if not wavePanel or not squadPanel or Platform.isTouch() then
 		return
 	end
 	local topY = TOP_Y + wavePanel.AbsoluteSize.Y + 8
@@ -1192,7 +1194,7 @@ local function createSquadRow(player: Player): SquadRow
 	frame.Name = "SquadRow_" .. player.UserId
 	frame.Size = UDim2.new(1, 0, 0, 32)
 	frame.BackgroundColor3 = if isSelf then COLOR_BG_HI else COLOR_BG_ALT
-	frame.BackgroundTransparency = 0.1
+	frame.BackgroundTransparency = if Platform.isTouch() then Mobile.SquadTransparency else 0.1
 	frame.BorderSizePixel = 0
 	frame.Parent = squadRowsContainer
 	addCorner(frame, 4)
@@ -1420,18 +1422,20 @@ end
 local function refreshHintLine()
 	local showing = GuideController.hintSecondsLeft()
 	local left = numAttr(localPlayer, "HintsLeft", Hints.PerStage)
+	local touch = Platform.isTouch()
 	local text, color = "", COLOR_MUTED
 	if showing > 0 then
 		text, color = `Hint showing for {math.ceil(showing)}s`, COLOR_BRASS
 	elseif strAttr(gameState, "Phase", "") ~= "Lobby" then
 		if left > 0 then
-			text, color = `H  show a hint ({left} of {Hints.PerStage} left this stage)`, COLOR_TEXT
+			local hintVerb = if touch then "Tap the hint button" else "H  show a hint"
+			text, color = `{hintVerb} ({left} of {Hints.PerStage} left this stage)`, COLOR_TEXT
 		else
 			text = "No hints left this stage"
 		end
 	end
-	local listTip = if checklistCollapsed then "J  show step list" else "J  hide step list"
-	objectiveHintLabel.Text = if text == "" then listTip else `{text}      {listTip}`
+	local listTip = if touch then "" elseif checklistCollapsed then "J  show step list" else "J  hide step list"
+	objectiveHintLabel.Text = if listTip == "" then text elseif text == "" then listTip else `{text}      {listTip}`
 	objectiveHintLabel.TextColor3 = color
 end
 
@@ -1476,7 +1480,8 @@ local function refreshWavePanel()
 	local tokens = if rawChecklist ~= "" then string.split(rawChecklist, "|") else {}
 	checklistHeaderLabel.Text = formatStageHeader(tokens[1] or "Objectives")
 
-	if checklistCollapsed then
+	collapseKeyPill.Visible = not Platform.isTouch()
+	if checklistCollapsed and not Platform.isTouch() then
 		checklistRowsContainer.Visible = false
 		collapseKeyPill.Text = "J +"
 	else
@@ -1611,7 +1616,8 @@ local function refreshWeaponPanel(snapshot: Types.WeaponStateSnapshot?)
 			pill
 		)
 		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Text = if entry then `{i}  {entry.Name}` else `{i}  Empty`
+		local slotName = if entry then entry.Name else "Empty"
+		lbl.Text = if Platform.isTouch() then slotName else `{i}  {slotName}`
 		table.insert(slotLabels, pill)
 	end
 end
@@ -1730,9 +1736,21 @@ local function bindCredits()
 end
 
 toggleChecklistCollapse = function()
+	if Platform.isTouch() then
+		return
+	end
 	checklistCollapsed = not checklistCollapsed
 	refreshWavePanel()
 	announceObjective()
+end
+
+function HudController.refreshChecklist()
+	refreshWavePanel()
+	refreshHintLine()
+end
+
+function HudController.updateLayout()
+	updateSquadPanelPosition()
 end
 
 local function bindCharacter(character: Model?)
@@ -1987,9 +2005,11 @@ function HudController.start()
 
 		local bandages = numAttr(localPlayer, "Bandage", 0)
 		local kits = numAttr(localPlayer, "FirstAid", 0)
+		local bandageKey = if Platform.isTouch() then "" else "  Q"
+		local kitKey = if Platform.isTouch() then "" else "  E"
 		suppliesLabel.Text = string.format(
-			'Bandages <font family="%s">%d</font>  <font color="#%s">Q</font>      First aid <font family="%s">%d</font>  <font color="#%s">E</font>',
-			FONT_DISPLAY.Family, bandages, MUTED_HEX, FONT_DISPLAY.Family, kits, MUTED_HEX
+			'Bandages <font family="%s">%d</font><font color="#%s">%s</font>      First aid <font family="%s">%d</font><font color="#%s">%s</font>',
+			FONT_DISPLAY.Family, bandages, MUTED_HEX, bandageKey, FONT_DISPLAY.Family, kits, MUTED_HEX, kitKey
 		)
 
 		local wState = WeaponController.getState()

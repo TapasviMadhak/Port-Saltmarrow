@@ -3,6 +3,8 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)
@@ -10,12 +12,76 @@ local Tags = require(Shared.Tags)
 local GameState = require(script.Parent.GameState)
 
 local MAX_PLAYERS = 4
+local MATCH_PHASES: { [string]: boolean } = { Intermission = true, Round = true, Exfil = true }
+local TURNED_AWAY_REASON = "MatchInProgress"
+local FULL_MESSAGE = `This crew is full ({MAX_PLAYERS} players). Join again to find another lobby.`
+local STARTED_MESSAGE = "That crew has already sailed. Join again to find a new lobby."
+local FRESH_LOBBY_MESSAGE = "That crew had already sailed, so you are in a fresh lobby."
 local FERRY_PIER_ARRIVAL = Vector3.new(186, 10.5, 128)
 
 local LobbyManager = {}
 
 local joinOrder: { Player } = {}
 local startRequested = false
+local overflowCode: string? = nil
+local overflowCount = 0
+local reservingOverflow = false
+
+local function nextOverflowCode(): string?
+	while reservingOverflow do
+		task.wait()
+	end
+	local current = overflowCode
+	if current and overflowCount < MAX_PLAYERS then
+		overflowCount += 1
+		return current
+	end
+	reservingOverflow = true
+	local ok, code = pcall(function()
+		return TeleportService:ReserveServer(game.PlaceId)
+	end)
+	reservingOverflow = false
+	if not ok or typeof(code) ~= "string" then
+		return nil
+	end
+	overflowCode = code
+	overflowCount = 1
+	return code
+end
+
+local function turnAway(player: Player, kickMessage: string)
+	task.spawn(function()
+		if RunService:IsStudio() then
+			player:Kick(kickMessage)
+			return
+		end
+		local code = nextOverflowCode()
+		if not code then
+			player:Kick(kickMessage)
+			return
+		end
+		local options = Instance.new("TeleportOptions")
+		options.ReservedServerAccessCode = code
+		options:SetTeleportData({ reason = TURNED_AWAY_REASON })
+		local ok = pcall(function()
+			TeleportService:TeleportAsync(game.PlaceId, { player }, options)
+		end)
+		if not ok and player.Parent == Players then
+			player:Kick(kickMessage)
+		end
+	end)
+end
+
+local function explainFreshLobby(player: Player)
+	local data = player:GetJoinData().TeleportData
+	if typeof(data) == "table" and data.reason == TURNED_AWAY_REASON then
+		task.delay(4, function()
+			if player.Parent == Players then
+				Net.fire(player, "Notify", FRESH_LOBBY_MESSAGE, "Info")
+			end
+		end)
+	end
+end
 
 function LobbyManager.isLobby(): boolean
 	return GameState.get("Phase") == "Lobby"
@@ -153,10 +219,15 @@ end
 
 function LobbyManager.init()
 	local function onJoin(player: Player)
-		if #Players:GetPlayers() > MAX_PLAYERS then
-			player:Kick(`This crew is full ({MAX_PLAYERS} players). Try another server.`)
+		if #joinOrder >= MAX_PLAYERS then
+			turnAway(player, FULL_MESSAGE)
 			return
 		end
+		if MATCH_PHASES[tostring(GameState.get("Phase"))] then
+			turnAway(player, STARTED_MESSAGE)
+			return
+		end
+		explainFreshLobby(player)
 		table.insert(joinOrder, player)
 		player.CharacterAdded:Connect(function()
 			if LobbyManager.isLobby() then

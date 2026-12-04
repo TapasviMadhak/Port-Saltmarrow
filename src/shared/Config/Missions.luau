@@ -4,6 +4,7 @@ local Missions = {
 	CooldownAfterMission = 60,
 	GateFuses = { ["4"] = 1, ["6"] = 2 } :: { [string]: number },
 	MinRound = 2,
+	FinalZone = "6",
 
 	Types = {
 		DataDownload = {

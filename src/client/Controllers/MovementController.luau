@@ -59,7 +59,12 @@ local function isDowned(): boolean
 	return localPlayer:GetAttribute("Downed") == true
 end
 
+local touchSprint = false
+
 local function sprintHeld(): boolean
+	if touchSprint then
+		return true
+	end
 	if UserInputService:GetFocusedTextBox() then
 		return false
 	end
@@ -213,6 +218,22 @@ end
 
 function MovementController.slide()
 	startSlide()
+end
+
+function MovementController.setTouchSprint(held: boolean)
+	touchSprint = held
+end
+
+function MovementController.jump()
+	local humanoid = getBody()
+	if not humanoid or isDowned() then
+		return
+	end
+	endSlide(true)
+	if humanoid.FloorMaterial ~= Enum.Material.Air then
+		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+	humanoid.Jump = true
 end
 
 function MovementController.init()

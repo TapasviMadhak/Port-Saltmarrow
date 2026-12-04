@@ -27,6 +27,7 @@ return {
 	HitCooldown = 0.35,
 
 	BleedOutTime = 45,
+	RespawnTime = { Lobby = 3, Match = 600 },
 	ReviveTime = 4,
 	DownedSpeed = 4,
 	DownedWeapon = "Pistol",

@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -61,7 +62,20 @@ local viewmodelKey = ""
 local viewGrip = CFrame.new()
 local muzzleLight: PointLight? = nil
 
-local hitmarker: TextLabel
+local HIT_THICKNESS = 3
+local HIT_DIRECTIONS = { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) }
+local HIT_STYLES = {
+	Hit = { color = Color3.new(1, 1, 1), length = 11, from = 5, to = 11, move = 0.12, hold = 0.02, fade = 0.12 },
+	Headshot = { color = Color3.fromRGB(255, 210, 60), length = 14, from = 5, to = 13, move = 0.14, hold = 0.06, fade = 0.2 },
+	Kill = { color = Color3.fromRGB(255, 70, 60), length = 17, from = 6, to = 16, move = 0.16, hold = 0.2, fade = 0.28 },
+	HeadshotKill = { color = Color3.fromRGB(255, 120, 40), length = 19, from = 6, to = 18, move = 0.16, hold = 0.26, fade = 0.34 },
+}
+
+type HitTick = { frame: Frame, stroke: UIStroke, direction: Vector2 }
+
+local hitmarker: Frame
+local hitTicks: { HitTick } = {}
+local hitTweens: { Tween } = {}
 
 local function camera(): Camera
 	return workspace.CurrentCamera
@@ -120,17 +134,34 @@ local function buildGui()
 		line.Parent = center
 	end
 
-	hitmarker = Instance.new("TextLabel")
+	hitmarker = Instance.new("Frame")
+	hitmarker.Name = "Hitmarker"
 	hitmarker.AnchorPoint = Vector2.new(0.5, 0.5)
 	hitmarker.Position = UDim2.fromScale(0.5, 0.5)
-	hitmarker.Size = UDim2.fromOffset(40, 40)
+	hitmarker.Size = UDim2.fromOffset(60, 60)
 	hitmarker.BackgroundTransparency = 1
-	hitmarker.FontFace = UiTheme.Font.Strong
-	hitmarker.TextSize = 30
-	hitmarker.Text = "X"
-	hitmarker.TextTransparency = 1
 	hitmarker.Parent = gui
 
+	table.clear(hitTicks)
+	for _, direction in HIT_DIRECTIONS do
+		local tick = Instance.new("Frame")
+		tick.Name = "Tick"
+		tick.AnchorPoint = Vector2.new(0.5, 0.5)
+		tick.Size = UDim2.fromOffset(HIT_STYLES.Hit.length, HIT_THICKNESS)
+		tick.Rotation = if direction.X * direction.Y > 0 then 45 else -45
+		tick.BackgroundTransparency = 1
+		tick.BorderSizePixel = 0
+		tick.Parent = hitmarker
+
+		local outline = Instance.new("UIStroke")
+		outline.Color = Color3.new(0, 0, 0)
+		outline.Thickness = 1
+		outline.Transparency = 1
+		outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		outline.Parent = tick
+
+		table.insert(hitTicks, { frame = tick, stroke = outline, direction = direction })
+	end
 end
 
 local function rebuildViewmodel()
@@ -322,18 +353,41 @@ local function fireQueuedClick()
 	end
 end
 
+local function tickPosition(direction: Vector2, distance: number): UDim2
+	local axis = distance / math.sqrt(2)
+	return UDim2.new(0.5, direction.X * axis, 0.5, direction.Y * axis)
+end
+
 local function showHitmarker(headshot: boolean, killed: boolean)
-	hitmarker.TextColor3 = if killed then Color3.fromRGB(255, 60, 60)
-		elseif headshot then Color3.fromRGB(255, 210, 60)
-		else Color3.new(1, 1, 1)
-	hitmarker.TextTransparency = 0
-	local stamp = os.clock()
-	hitmarker:SetAttribute("Stamp", stamp)
-	task.delay(0.15, function()
-		if hitmarker:GetAttribute("Stamp") == stamp then
-			hitmarker.TextTransparency = 1
-		end
-	end)
+	for _, tween in hitTweens do
+		tween:Cancel()
+	end
+	table.clear(hitTweens)
+
+	local style = if killed and headshot then HIT_STYLES.HeadshotKill
+		elseif killed then HIT_STYLES.Kill
+		elseif headshot then HIT_STYLES.Headshot
+		else HIT_STYLES.Hit
+
+	local moveInfo = TweenInfo.new(style.move, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fadeInfo = TweenInfo.new(style.fade, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, style.move + style.hold)
+	for _, tick in hitTicks do
+		tick.frame.BackgroundColor3 = style.color
+		tick.frame.BackgroundTransparency = 0
+		tick.frame.Size = UDim2.fromOffset(style.length, HIT_THICKNESS)
+		tick.frame.Position = tickPosition(tick.direction, style.from)
+		tick.stroke.Transparency = 0.25
+
+		local move = TweenService:Create(tick.frame, moveInfo, { Position = tickPosition(tick.direction, style.to) })
+		local fade = TweenService:Create(tick.frame, fadeInfo, { BackgroundTransparency = 1 })
+		local fadeStroke = TweenService:Create(tick.stroke, fadeInfo, { Transparency = 1 })
+		table.insert(hitTweens, move)
+		table.insert(hitTweens, fade)
+		table.insert(hitTweens, fadeStroke)
+		move:Play()
+		fade:Play()
+		fadeStroke:Play()
+	end
 end
 
 function WeaponController.init()
@@ -373,6 +427,32 @@ end
 
 function WeaponController.fireOnce()
 	tryFire()
+end
+
+function WeaponController.setTrigger(held: boolean)
+	triggerHeld = held
+	if held then
+		pressTrigger()
+	end
+end
+
+function WeaponController.reload()
+	Net.send("ReloadWeapon")
+end
+
+function WeaponController.equip(slot: number)
+	Net.send("EquipSlot", slot)
+end
+
+function WeaponController.cycleWeapon()
+	if not state then
+		return
+	end
+	local count = #state.Slots
+	if count < 2 then
+		return
+	end
+	Net.send("EquipSlot", state.Current % count + 1)
 end
 
 function WeaponController.click()

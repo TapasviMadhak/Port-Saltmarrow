@@ -199,6 +199,11 @@ local COMMANDS: { [string]: (Player, { string }) -> string } = {
 		player.CameraMinZoomDistance = if third then 10 else 0.5
 		return if third then "third person" else "first person"
 	end,
+	mobile = function(player)
+		local on = player:GetAttribute("ForceTouchUI") ~= true
+		player:SetAttribute("ForceTouchUI", on)
+		return if on then "touch controls forced on" else "touch controls back to automatic"
+	end,
 	use = function(player, args)
 		SupplyManager.use(player, args[1] or "Bandage")
 		return `using {args[1] or "Bandage"}`
